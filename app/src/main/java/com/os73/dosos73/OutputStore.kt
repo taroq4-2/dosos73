@@ -87,6 +87,11 @@ class OutputStore(
                 is FileTypes.Verdict.Mismatch -> throw PipelineException(Stage.VERIFY, FailureCode.FILE_TYPE_MISMATCH)
                 else -> Unit
             }
+            if (extension.equals("apk", ignoreCase = true)) {
+                @Suppress("DEPRECATION")
+                val info = runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+                if (info?.packageName.isNullOrBlank()) throw PipelineException(Stage.VERIFY, FailureCode.FILE_TYPE_MISMATCH)
+            }
         }
         if (kind != Kind.FILE)
             MediaMetadataRetriever().use { retriever ->

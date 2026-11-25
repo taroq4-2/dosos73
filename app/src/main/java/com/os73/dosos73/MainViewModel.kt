@@ -175,6 +175,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun selectMissing(known: Set<String>) {
+        if (drafts.idle) drafts.update { rows -> rows.map { it.copy(selected = it.url != null && it.deliveryId !in known) } }
+    }
+
     fun chooseBatch(index: Int, choice: Choice) {
         if (!drafts.idle) return
         drafts.update { rows ->
@@ -239,7 +243,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun select(choice: Choice) {
-        if (choice in mutable.value.analysis?.choices.orEmpty())
+        if (choice.copy(clip = null, subtitle = null) in mutable.value.analysis?.choices.orEmpty() &&
+            (choice.subtitle == null || choice.subtitle in mutable.value.analysis?.subtitles.orEmpty()))
             mutable.value = mutable.value.copy(selected = choice)
     }
 
@@ -266,7 +271,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         mutable.value = ScreenState(busy = job?.isCompleted == false, pendingShared = mutable.value.pendingShared)
     }
 
-    fun analyze() {
+    fun analyze() = analyzeCandidate(null)
+
+    private fun analyzeCandidate(candidate: LinkCandidate?) {
         if (mutable.value.quickNeedsConfirmation || mutable.value.busy ||
             drafts.busy.value || job?.isCompleted == false) return
         val url =
@@ -287,7 +294,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         job =
             viewModelScope.launch {
                 try {
-                    val outcome = analyzeSource(url, onStage, pickFirst = false)
+                    val resolved = analyzeSource(url, onStage, pickFirst = false)
+                    val outcome = if (candidate?.sha256 != null && candidate.url == url && resolved is AnalysisOutcome.Ready)
+                        resolved.copy(analysis = resolved.analysis.copy(expectedSha256 = candidate.sha256)) else resolved
                     if (!current()) return@launch
                     Diagnostics.event(Stage.EXTRACT, "ready", millis = android.os.SystemClock.elapsedRealtime() - startedAt)
                     mutable.value = AnalysisReducer.ready(mutable.value, url, outcome, preferred)
@@ -325,7 +334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val screen = mutable.value
         if (screen.busy || candidate !in screen.candidates) return
         mutable.value = ScreenState(url = candidate.url, pendingShared = screen.pendingShared)
-        analyze()
+        analyzeCandidate(candidate)
     }
 
     override fun onCleared() {

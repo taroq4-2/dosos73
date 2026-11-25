@@ -1,3 +1,5 @@
+> Historical report from an earlier build. See the [current test build](docs/TEST_BUILD_1_5.md) for its verification scope.
+
 # PERFORMANCE_AND_SIZE_REPORT — dosos73 vNext 1.4.0 (المرحلتان F وG)
 
 > كل الأرقام أدناه مُقاسة فعلًا في هذه البيئة، وما لم يُقس مكتوب صراحة.

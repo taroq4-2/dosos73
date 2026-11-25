@@ -1,3 +1,5 @@
+> Historical report from an earlier build. See the [current test build](docs/TEST_BUILD_1_5.md) for its verification scope.
+
 # التقرير الختامي — dosos73 vNext (الإصدار 1.4.0، versionCode 23)
 
 > الفرع: `feature/dosos73-vnext-overhaul` (محلي، لم يُدفع). نقطة الأساس: `df233de` (الإصدار 1.3.2 المنشور).

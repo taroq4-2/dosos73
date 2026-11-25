@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal enum class PlaybackPhase { PREPARING, PLAYING, PAUSED, SUSPENDED, FINISHED, ERROR }
 
 internal data class LocalPlaybackState(val file: SavedFile, val phase: PlaybackPhase, val duration: Int = 0,
-    val position: Int = 0, val videoWidth: Int = 0, val videoHeight: Int = 0) {
+    val position: Int = 0, val videoWidth: Int = 0, val videoHeight: Int = 0, val caption: String? = null) {
     val active get() = phase != PlaybackPhase.FINISHED && phase != PlaybackPhase.ERROR
 }
 
@@ -209,8 +209,21 @@ class LocalPlaybackService : Service() {
                         LocalPlayback.publish(current)
                     }
                 }
+                media.setOnTimedTextListener { source, cue ->
+                    if (player === source) {
+                        current = current?.copy(caption = cue?.text?.take(4096))
+                        LocalPlayback.publish(current)
+                    }
+                }
                 media.setOnPreparedListener { prepared ->
                     if (player === prepared) {
+                        runCatching {
+                            Captions.uri(this@LocalPlaybackService, uri)?.takeIf { LocalPlayback.allowed(this@LocalPlaybackService, it) }?.let { caption ->
+                                prepared.addTimedTextSource(this@LocalPlaybackService, caption, MediaPlayer.MEDIA_MIMETYPE_TEXT_SUBRIP)
+                            }
+                            prepared.trackInfo.indexOfFirst { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT }
+                                .takeIf { it >= 0 }?.let(prepared::selectTrack)
+                        }
                         val duration = prepared.duration.coerceAtLeast(0)
                         current = current?.copy(duration = duration)
                         session.setMetadata(MediaMetadata.Builder()

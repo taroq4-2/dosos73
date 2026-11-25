@@ -110,6 +110,7 @@ internal fun BatchScreen(
     saving: Boolean = false,
     storageError: Boolean = false,
     onRetryStorage: () -> Unit = {},
+    onMissing: (Set<String>) -> Unit = {},
 ) {
     val blocked = busy || saving || storageError
     var input by rememberSaveable { mutableStateOf("") }
@@ -138,6 +139,24 @@ internal fun BatchScreen(
             Text(stringResource(R.string.batch_storage_error), color = MaterialTheme.colorScheme.error)
             TextButton(onRetryStorage, enabled = !saving) { Text(stringResource(R.string.retry)) }
         }
+        val context = LocalContext.current
+        val library by LibraryRepository.files.collectAsState()
+        val known by produceState<Set<String>?>(null, rows, library) {
+            value = null
+            value = rows.mapNotNull { row ->
+                val a = row.analysis ?: return@mapNotNull null
+                val choice = row.choice ?: a.choices.firstOrNull() ?: return@mapNotNull null
+                try { row.deliveryId.takeIf { DownloadHistory.find(context, DownloadTask(a, choice, null)) != null } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { return@produceState }
+            }.toSet()
+        }
+        if (rows.isNotEmpty()) {
+            val sizes = rows.filter { it.selected }.map { it.choice?.estimatedBytes ?: it.analysis?.sizeBytes }
+            val total = sizes.filterNotNull().fold(0L) { acc, n -> acc + n.coerceIn(0L, Long.MAX_VALUE - acc) }
+            Text(stringResource(R.string.batch_estimate, bytesLabel(total, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), sizes.count { it == null }))
+            TextButton({ known?.let(onMissing) }, enabled = !blocked && !known.isNullOrEmpty()) { Text(stringResource(R.string.batch_missing_only)) }
+        }
         LazyColumn(Modifier.weight(1f).testTag("batch_rows"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(rows) { index, row ->
                 Panel {
@@ -161,7 +180,7 @@ internal fun BatchScreen(
                                         Text(stringResource(R.string.default_folder))
                                     }
                                 }
-                                Text(stringResource(R.string.batch_ready), color = Neon.Cyan)
+                                Text(stringResource(if (row.deliveryId in known.orEmpty()) R.string.batch_known else if (known == null) R.string.batch_ready else R.string.batch_new), color = Neon.Cyan)
                                 val selected = row.choice ?: row.analysis.choices.firstOrNull()
                                 ChoiceMenu(
                                     stringResource(R.string.format),

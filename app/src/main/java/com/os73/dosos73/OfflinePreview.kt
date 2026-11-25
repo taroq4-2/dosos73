@@ -33,7 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun OfflinePreview(item: SavedFile, onDismiss: () -> Unit, onExternal: () -> Unit) {
+internal fun OfflinePreview(item: SavedFile, onDismiss: () -> Unit, onExternal: () -> Unit, onClip: (() -> Unit)? = null) {
     val context = LocalContext.current
     val uri = remember(item.uri) { Uri.parse(item.uri) }
     val state by LocalPlayback.state.collectAsStateWithLifecycle()
@@ -52,7 +52,9 @@ internal fun OfflinePreview(item: SavedFile, onDismiss: () -> Unit, onExternal: 
                     playable && local -> {
                         Text(stringResource(R.string.playback_background), style = MaterialTheme.typography.bodySmall)
                         if (item.kind == Kind.VIDEO) LocalVideoSurface(item.uri, playback)
+                        playback?.caption?.let { Text(it) }
                         PlaybackControls(item, playback)
+                        onClip?.let { TextButton(it) { Text(stringResource(R.string.clip_action)) } }
                     }
                     image || playable -> Text(stringResource(R.string.playback_local_required))
                     else -> Text(stringResource(R.string.preview_unsupported))

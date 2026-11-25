@@ -1,3 +1,5 @@
+> Historical report from an earlier build. See the [current test build](docs/TEST_BUILD_1_5.md) for its verification scope.
+
 # Release-readiness security review
 
 ## vNext 1.4.0 (branch `feature/dosos73-vnext-overhaul`), 20 November 2026

@@ -1,3 +1,5 @@
+> Historical report from an earlier build. See the [current test build](docs/TEST_BUILD_1_5.md) for its verification scope.
+
 # Release readiness — dosos73 1.3.0-rc.2
 
 Execution dates: 2–3 November 2026. Working branch: `release/production-readiness`.

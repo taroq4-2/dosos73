@@ -10,7 +10,7 @@
     <string name="error_web_page">فتح الرابط صفحة ويب وليس ملفًا. افتح الصفحة في المتصفح وانسخ رابط التنزيل المباشر.</string>
     <string name="error_link_expired">انتهت صلاحية رابط التنزيل (HTTP 410). احصل على رابط جديد من المصدر.</string>
     <string name="error_source_no_file">لا تحتوي هذه الصفحة على ملف قابل للتنزيل لهذا الطلب.</string>
-    <string name="link_verified">تم التحقق من المحتوى (%1$s)</string>
+    <string name="link_verified">تتطابق ترويسة الملف مع %1$s</string>
     <string name="link_unverified">النوع مأخوذ من الخادم، ويُتحقق منه مجددًا بعد التنزيل</string>
     <string name="link_source">المصدر: %1$s</string>
     <string name="candidates_title">اختر ملفًا من هذا الإصدار</string>

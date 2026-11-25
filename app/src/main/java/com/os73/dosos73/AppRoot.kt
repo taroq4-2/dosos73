@@ -86,9 +86,11 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
     var preview by remember { mutableStateOf<SavedFile?>(null) }
     var duplicate by remember { mutableStateOf<Pair<SavedFile, kotlinx.coroutines.CompletableDeferred<Int>>?>(null) }
     var localUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var localChoice by remember(localUri) { mutableStateOf(OfflineAudio.CHOICE) }
     var localInput by remember { mutableStateOf<LocalAudioInput?>(null) }
     var localLoading by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<Int?>(null) }
+    var failedReview by remember { mutableStateOf<FailedDownload?>(null) }
     var pendingStart by rememberSaveable { mutableStateOf<String?>(null) }
     var libraryRevision by remember { mutableIntStateOf(0) }
     val batchRequested by model.batchRequested.collectAsStateWithLifecycle()
@@ -104,6 +106,9 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
     var tree by remember {
         mutableStateOf(preferences.getString("tree", null)?.let(Uri::parse))
     }
+    var manualFolder by rememberSaveable(screen.analysis?.url, screen.selected?.extension) { mutableStateOf(false) }
+    val suggestedTree = screen.analysis?.let { a -> screen.selected?.let { c -> FilingRules.match(this, a, c) } }
+    val reviewTree = if (manualFolder) tree else suggestedTree ?: tree
     fun message(id: Int) {
         scope.launch { snackbar.showSnackbar(getString(id)) }
     }
@@ -170,7 +175,8 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or
                             Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                     )
-                            tree = uri
+                    manualFolder = true
+                    tree = uri
                     preferences.edit().putString("tree", uri.toString()).apply()
                 } catch (_: SecurityException) {
                     message(R.string.error_storage)
@@ -201,7 +207,7 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
         localError = null
         val uri = localUri ?: return@LaunchedEffect
         localLoading = true
-        try { localInput = OfflineAudio(this@AppScreen).inspect(Uri.parse(uri)) }
+        try { localInput = OfflineAudio(this@AppScreen).inspect(Uri.parse(uri), allowSilent = true) }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) { localError = (error as? OfflineAudioException)?.messageResource ?: R.string.offline_error_read }
         finally { localLoading = false }
@@ -229,6 +235,7 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                 if (currentAnalysis.url != target || choice !in currentAnalysis.choices ||
                     current.selected != previousChoice || current.busy) return@launch
                 model.select(choice)
+                manualFolder = true
                 tree = uri
                 preferences.edit().apply {
                     if (uri == null) remove("tree") else putString("tree", uri.toString())
@@ -309,7 +316,7 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
         keyboard?.hide()
         val analysis = screen.analysis ?: return
         val choice = screen.selected ?: return
-        requestTask(DownloadTask(analysis, choice, tree))
+        requestTask(DownloadTask(analysis, choice, reviewTree, collection = FilingRules.collection(this@AppScreen, analysis, choice)))
     }
     fun command(action: String) {
         try {
@@ -426,9 +433,9 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
             savedPages.SaveableStateProvider(page) {
                 when (page) {
                     "home" ->
-                        HomeScreen(
+                        CompositionLocalProvider(LocalReviewFolder provides reviewTree) { HomeScreen(
                             screen,
-                            tree != null,
+                            reviewTree != null,
                             model::edit,
                             model::select,
                             { focus.clearFocus(); keyboard?.hide(); model.analyze() },
@@ -464,14 +471,16 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                             },
                             onFolder = { picker.launch(tree) },
                             onDefaultFolder = {
-                                    tree = null
+                                manualFolder = true
+                                tree = null
                                 preferences.edit().remove("tree").apply()
                             },
                             onStart = ::requestStart,
                             onOffline = { page = "offline" },
                             onPreset = ::applyPreset,
                             startEnabled = !submitting && !requestingNotifications && !presetApplying,
-                        )
+                        ) }
+
                     "downloads" ->
                         DownloadsScreen(
                             transfer,
@@ -494,7 +503,7 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                             { runQueue() },
                             ::action,
                             { failed ->
-                                enqueue(failed.task.copy(userPaused = false), failed.task.id)
+                                failedReview = failed
                             },
                             { failed ->
                                 scope.launch {
@@ -538,6 +547,7 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                             saving = batchSaving,
                             storageError = batchStorageError,
                             onRetryStorage = model::retryBatchDraft,
+                            onMissing = model::selectMissing,
                             onQueue = {
                                 if (!submitting && !batchSaving && !batchStorageError && !presetApplying) {
                                     submitting = true
@@ -550,7 +560,8 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                                                 val analysis = entry.analysis!!
                                                 entry to DownloadTask(analysis,
                                                     entry.choice?.takeIf { it in analysis.choices } ?: analysis.choices.first(),
-                                                    if (entry.destinationOverride) entry.destination?.let(Uri::parse) else tree)
+                                                    if (entry.destinationOverride) entry.destination?.let(Uri::parse) else FilingRules.match(this@AppScreen, analysis, entry.choice ?: analysis.choices.first()) ?: tree,
+                                                    collection = FilingRules.collection(this@AppScreen, analysis, entry.choice ?: analysis.choices.first()))
                                             }
                                             // Finish duplicate review before committing any batch row.
                                             for ((_, task) in tasks) if (!reviewExisting(task)) return@launch
@@ -580,14 +591,15 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                             preferences.edit().remove("tree").apply()
                         }, { page = "privacy" }, { page = "batch" }, { page = "about" }, { page = "quick" }, { page = "offline" })
                     "offline" -> OfflineAudioScreen(localInput, localLoading, localError, tree != null,
-                        onPick = { localPicker.launch(arrayOf("video/*")) },
+                        choice = localChoice, onChoice = { localChoice = it },
+                        onPick = { localPicker.launch(arrayOf("video/*","audio/*")) },
                         onFolder = { picker.launch(tree) },
                         onDefaultFolder = { tree = null; preferences.edit().remove("tree").apply() },
                         onStart = {
                             localInput?.let { input ->
                                 val title = input.name.substringBeforeLast('.', input.name).take(200)
-                                val analysis = Analysis(input.uri.toString(), title, listOf(OfflineAudio.CHOICE), false)
-                                requestTask(DownloadTask(analysis, OfflineAudio.CHOICE, tree, localSource = input.uri))
+                                val analysis = Analysis(input.uri.toString(), title, listOf(localChoice), false)
+                                requestTask(DownloadTask(analysis, localChoice, tree, localSource = input.uri))
                             }
                         })
                     "quick" -> QuickLaunchScreen(quickEnabled, launcherPaste,
@@ -623,16 +635,22 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
         }
     }
     if (screen.quick) {
-        QuickDownloadReview(screen, tree != null,
+        CompositionLocalProvider(LocalReviewFolder provides reviewTree) { QuickDownloadReview(screen, reviewTree != null,
             startEnabled = !submitting && !requestingNotifications && !presetApplying,
             onChoice = model::select,
             onFolder = { picker.launch(tree) },
-            onDefaultFolder = { tree = null; preferences.edit().remove("tree").apply() },
+            onDefaultFolder = { manualFolder = true; tree = null; preferences.edit().remove("tree").apply() },
             onPreset = ::applyPreset, onStart = ::requestStart, onClose = model::closeQuick,
-            onAnalyze = model::confirmQuickAnalysis)
+            onAnalyze = model::confirmQuickAnalysis) }
     }
     duplicate?.let { (item, answer) ->
         DownloadHistoryReview(item) { answer.complete(it) }
+    }
+    failedReview?.let { failed ->
+        FailedReview(failed, onClose = { failedReview = null }, onRetry = { replacement ->
+            enqueue(failed.task.copy(userPaused = false, replacementUrl = replacement ?: failed.task.replacementUrl), failed.task.id)
+            failedReview = null
+        })
     }
     preview?.let { item ->
         key(item.uri) {
@@ -643,6 +661,7 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                     preview = null
                     open(Uri.parse(item.uri), item.mime)
                 },
+                onClip = { preview = null; localUri = item.uri; page = "offline" },
             )
         }
     }

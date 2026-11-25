@@ -89,6 +89,16 @@ internal class TransferProcessor(
             Diagnostics.event(stage, "started", output.length())
             trace(stage, TimelineResult.STARTED, output.length())
             publish(TransferState(Phase.SAVING, task.analysis.title))
+            task.choice.subtitle?.let { lang ->
+                val caption = File(directory, "media.$lang.srt")
+                check(caption.isFile && caption.length() in 1..2_097_152L) { "Missing or oversized subtitle" }
+                val companion = Captions.task(task, lang)
+                val captionStore = OutputStore(context)
+                if (captionStore.recover(companion) == null) {
+                    val file = withContext(Dispatchers.IO) { Captions.forRange(caption, task.choice.clip) }
+                    captionStore.save(file, companion)
+                }
+            }
             val (uri, mime) =
                 store.save(output, task) { done, total ->
                     publish(
@@ -134,6 +144,7 @@ internal class TransferProcessor(
                 val failure = FailureClassifier.classify(stage, e)
                 if (BuildConfig.DEBUG) failureObserverForTests?.invoke(failure)
                 failureCode = failure.code
+                stage = failure.stage
                 withContext(NonCancellable) { trace(failure.stage, TimelineResult.FAILED, code = failure.code) }
                 Diagnostics.event(failure.stage, "failed", code = failure.code)
                 terminal =
@@ -155,6 +166,17 @@ internal class TransferProcessor(
                 if (terminal.phase == Phase.COMPLETE) {
                     try {
                         val uri = terminal.uri ?: error("Committed output URI missing")
+                        task.choice.subtitle?.let { lang ->
+                            val companion = Captions.task(task, lang)
+                            val captionStore = OutputStore(context)
+                            withContext(Dispatchers.IO) {
+                                if (Captions.uri(context, uri) == null) {
+                                    val caption = checkNotNull(captionStore.recover(companion)).first
+                                    Captions.associate(context, uri, caption)
+                                }
+                            }
+                        }
+                        task.collection?.let { LibraryPreferences.setCollection(context, uri.toString(), it) }
                         val bytes = store.committedBytes ?: terminal.total
                             ?: LibraryRepository.files.value.firstOrNull { it.uri == uri.toString() }?.bytes
                         if (bytes != null) DownloadHistory.record(context, task, uri, terminal.mime, bytes)
@@ -165,7 +187,7 @@ internal class TransferProcessor(
                         runCatching {
                                 FailureJournal.record(
                                     context,
-                                    FailedDownload(task, failureCode, isUserCancelled()),
+                                    FailedDownload(task, failureCode, isUserCancelled(), stage),
                                 )
                             }
                             .isSuccess
@@ -174,7 +196,10 @@ internal class TransferProcessor(
                 if (acknowledged) {
                     DownloadQueue.finish(context, task.id)
                     if (terminal.phase == Phase.COMPLETE)
-                        withContext(Dispatchers.IO) { store.forget(task.id) }
+                        withContext(Dispatchers.IO) {
+                            task.choice.subtitle?.let { lang -> store.forget(Captions.task(task, lang).id) }
+                            store.forget(task.id)
+                        }
                 }
                 Transfers.update(terminal.copy(detail = detail))
                 if (terminal.phase == Phase.COMPLETE) onComplete(terminal)

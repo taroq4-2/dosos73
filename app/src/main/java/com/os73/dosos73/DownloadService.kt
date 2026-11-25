@@ -65,6 +65,13 @@ class DownloadService : Service() {
             previous?.join()
             try {
                 when (action) {
+                    "quiet" -> {
+                        val task = Transfers.currentTask
+                        if (job?.isActive == true && task?.analysis?.direct == true && task.id == intent?.data?.lastPathSegment) {
+                            QuietTransfer.toggle(task.id)
+                            enterForeground()
+                        }
+                    }
                     "cancel" -> {
                         DownloadNotifications.cancel(this@DownloadService, DownloadNotifications.ID_PAUSED)
                         userCancelled = true
@@ -212,17 +219,28 @@ class DownloadService : Service() {
         val input = task.localSource
         if (input != null) {
             publish(TransferState(Phase.PROCESSING, task.analysis.title))
-            return offline.convert(input, directory) { percent, encoding ->
+            return offline.convert(input, directory, task.choice) { percent, encoding ->
                 val overall = percent?.let { if (encoding) 0.2f + 0.8f * it else 0.2f * it }
                 publish(TransferState(Phase.PROCESSING, task.analysis.title, percent = overall))
             }
         }
-        return withNetworkRecovery(task) {
+        var fetchedClip = false
+        val original = withNetworkRecovery(task) {
+            val range = task.choice.clip
+            if (range != null && task.analysis.direct && task.choice.kind == Kind.VIDEO &&
+                task.choice.extension == "mp4" && task.analysis.expectedSha256 == null) {
+                val output = File(directory, "remote-clip.mp4")
+                val done = RemoteMp4Clip.tryExport(direct, task.replacementUrl ?: task.analysis.url, output, range, task.id) {
+                    publish(TransferState(Phase.DOWNLOADING, task.analysis.title, percent = it))
+                }
+                if (done) { fetchedClip = true; return@withNetworkRecovery output }
+            }
             if (task.analysis.direct) {
                 File(directory, "file.${task.choice.extension}").also { file ->
                     direct.download(
-                        task.analysis.url,
+                        task.replacementUrl ?: task.analysis.url,
                         file,
+                        identityUrl = task.analysis.url,
                         connections = if (NetworkSettings.parallelConnections(this@DownloadService)) 2 else 1,
                         expectsBinary = DirectFileName.expectsBinary(task.choice),
                         progress = { bytes, total, speed ->
@@ -251,13 +269,21 @@ class DownloadService : Service() {
                     )
                 }
         }
+        task.analysis.expectedSha256?.let { expected ->
+            val digest = runInterruptible(Dispatchers.IO) { original.inputStream().use(StreamIntegrity::fingerprint).sha256 }
+            val actual = digest.joinToString("") { "%02x".format(it) }
+            if (actual != expected) throw PipelineException(Stage.VERIFY, FailureCode.OUTPUT_VERIFICATION_FAILED)
+        }
+        if (fetchedClip || task.choice.clip == null) return original
+        publish(TransferState(Phase.PROCESSING, task.analysis.title))
+        return media.trimLocal(original, directory, task.choice)
     }
 
     private suspend fun <T> withNetworkRecovery(task: DownloadTask, block: suspend () -> T): T {
         var bound: android.net.Network? = null
         return recoverNetwork(
             awaitNetwork = {
-                NetworkSettings.requireSource(this@DownloadService, task.analysis.url)
+                NetworkSettings.requireSource(this@DownloadService, task.replacementUrl ?: task.analysis.url)
                 val testWait = if (BuildConfig.DEBUG) networkWaitMillisForTests else null
                 if (testWait != null || !NetworkSettings.permitted(this@DownloadService)) {
                     publish(TransferState(Phase.WAITING, task.analysis.title))
@@ -277,11 +303,11 @@ class DownloadService : Service() {
                 bound = network
                 transferNetwork = network
                 try {
-                    direct = DirectDownloader(NetworkSettings.client(this@DownloadService, network))
+                    direct = DirectDownloader(NetworkSettings.client(this@DownloadService, network)) { QuietTransfer.charge(task.id, it) }
                     guardedNetworkTransfer(
                         changes = NetworkSettings.changes(this@DownloadService, network),
                         shouldInterrupt = { permitted ->
-                            NetworkSettings.requireSource(this@DownloadService, task.analysis.url)
+                            NetworkSettings.requireSource(this@DownloadService, task.replacementUrl ?: task.analysis.url)
                             !permitted || !NetworkSettings.permitted(this@DownloadService, network)
                         },
                         cancelTransport = {

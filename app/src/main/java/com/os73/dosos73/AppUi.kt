@@ -383,6 +383,8 @@ internal fun NeonChip(
     )
 }
 
+internal val LocalReviewFolder = staticCompositionLocalOf<android.net.Uri?> { null }
+
 @Composable
 internal fun AnalysisOptions(screen: ScreenState, customFolder: Boolean, onSelect: (Choice) -> Unit,
     onFolder: () -> Unit, onDefaultFolder: () -> Unit,
@@ -473,6 +475,12 @@ internal fun AnalysisOptions(screen: ScreenState, customFolder: Boolean, onSelec
                 color = Neon.Secondary,
                 style = MaterialTheme.typography.bodySmall,
             )
+            screen.selected?.takeIf { it.kind != Kind.FILE && it.extension in setOf("mp3","mp4","webm","m4a","opus","ogg","wav","mkv") }?.let { selected ->
+                ClipControls(selected, analysis.subtitles, onSelect)
+            }
+            analysis.expectedSha256?.let { Text(stringResource(R.string.source_digest, it), style = MaterialTheme.typography.bodySmall) }
+            LocalReviewFolder.current?.let { Text(stringResource(R.string.rule_target, FilingRules.display(it))) }
+            SpaceEstimate(analysis, screen.selected, customFolder)
             TextButton(onFolder) {
                 Symbol(Glyph.FOLDER)
                 Spacer(Modifier.width(8.dp))

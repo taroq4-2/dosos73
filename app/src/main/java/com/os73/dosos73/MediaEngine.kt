@@ -114,7 +114,15 @@ class MediaEngine(
                     val choices = mapFormats(json)
                     require(choices.isNotEmpty()) { "No supported formats" }
                     Diagnostics.event(Stage.EXTRACT, "completed")
-                    Analysis(url, json.optString("title", "download").take(200), choices, false)
+                    val captions = json.optJSONObject("subtitles")
+                    val languages = captions?.keys()?.asSequence()?.filter { lang ->
+                        lang.matches(Regex("[A-Za-z0-9_-]{1,35}")) && captions.optJSONArray(lang)?.let { tracks ->
+                            (0 until tracks.length()).any { i -> tracks.optJSONObject(i)?.let { track ->
+                                track.optString("ext") in setOf("vtt","srt") && track.optString("url").startsWith("https://")
+                            } == true }
+                        } == true
+                    }?.take(100)?.toList().orEmpty()
+                    Analysis(url, json.optString("title", "download").take(200), choices, false, subtitles = languages)
                 }
             } finally {
                 dir.deleteRecursively()
@@ -150,6 +158,13 @@ class MediaEngine(
                     request(task.analysis.url, p).apply {
                         addOption("-f", formatSelector(task.choice.id))
                         addOption("-o", File(directory, "media.%(ext)s").absolutePath)
+                        task.choice.subtitle?.let { language ->
+                            require(language.matches(Regex("[A-Za-z0-9_-]{1,35}")) && language in task.analysis.subtitles)
+                            addOption("--write-subs")
+                            addOption("--sub-langs", language)
+                            addOption("--sub-format", "vtt/srt")
+                            addOption("--convert-subs", "srt")
+                        }
                         addOption("--part")
                         addOption("--continue")
                         addOption("--newline")
@@ -186,6 +201,30 @@ class MediaEngine(
                 } ?: error("Output missing")
             }
         }
+    }
+
+    internal suspend fun trimLocal(input: File, directory: File, choice: Choice): File {
+        val clip = requireNotNull(choice.clip)
+        val entry = File(directory, "trim-local.py")
+        val output = File(directory, "clip.${choice.extension}")
+        try {
+            val duration = withContext(Dispatchers.IO) {
+                context.assets.open("offline_audio.py").use { src -> entry.outputStream().use(src::copyTo) }
+                android.media.MediaMetadataRetriever().use {
+                    it.setDataSource(input.absolutePath)
+                    requireNotNull(it.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull())
+                }
+            }
+            require(clip.end * 1000 <= duration)
+            invocation(entry) { session ->
+                initialize()
+                session.execute(listOf(File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so").absolutePath,
+                    input.absolutePath, output.absolutePath, duration.toString(), clip.start.toString(),
+                    clip.end.toString(), choice.extension))
+            }
+            check(output.isFile && output.length() > 0)
+            return output
+        } finally { entry.delete() }
     }
 
     companion object {

@@ -256,11 +256,13 @@ internal object DownloadQueue {
             .put("title", task.analysis.title)
             .put("direct", task.analysis.direct)
             .put("size", task.analysis.sizeBytes)
+            .put("captions", JSONArray(task.analysis.subtitles))
+            .put("sha256", task.analysis.expectedSha256)
             .put("tree", task.tree?.toString())
             .put("priority", task.priority.name)
             .put("paused", task.userPaused)
             .put("notBefore", task.notBefore)
-            .put("localSource", task.localSource?.toString())
+            .put("localSource", task.localSource?.toString()).put("replacementUrl", task.replacementUrl).put("collection", task.collection)
             .put("choice", encodeChoice(task.choice))
 
     internal fun encodeChoice(choice: Choice): JSONObject =
@@ -274,6 +276,8 @@ internal object DownloadQueue {
                     .put("estimatedBytes", choice.estimatedBytes)
                     .put("bitrateKbps", choice.bitrateKbps)
                     .put("language", choice.language)
+                    .put("clipStart", choice.clip?.start).put("clipEnd", choice.clip?.end)
+                    .put("subtitle", choice.subtitle)
 
     internal fun decodeTask(json: JSONObject): DownloadTask {
         val local = if (json.isNull("localSource")) null else Uri.parse(json.getString("localSource"))
@@ -295,10 +299,12 @@ internal object DownloadQueue {
                 if (c.isNull("estimatedBytes")) null else c.getLong("estimatedBytes"),
                 if (c.isNull("bitrateKbps")) null else c.getInt("bitrateKbps"),
                 if (c.isNull("language")) null else c.getString("language"),
+                if (c.isNull("clipStart")) null else ClipRange(c.getLong("clipStart"), c.getLong("clipEnd")),
+                if (c.isNull("subtitle")) null else c.getString("subtitle").also { require(it.matches(Regex("[a-zA-Z0-9_-]{1,35}"))) },
             )
         require(choice.extension.matches(Regex("[a-zA-Z0-9]{1,8}")))
         require(choice.id.matches(Regex("[a-zA-Z0-9_.-]{1,80}(?:\\+[a-zA-Z0-9_.-]{1,80})?")))
-        require(local == null || (!json.getBoolean("direct") && choice == OfflineAudio.CHOICE))
+        require(local == null || (!json.getBoolean("direct") && choice.copy(clip = null) in setOf(OfflineAudio.CHOICE, OfflineAudio.VIDEO)))
         val tree = if (json.isNull("tree")) null else Uri.parse(json.getString("tree"))
         require(tree == null || tree.scheme == "content")
         val id = json.getString("id")
@@ -310,6 +316,11 @@ internal object DownloadQueue {
                 listOf(choice),
                 json.getBoolean("direct"),
                 if (json.isNull("size")) null else json.getLong("size"),
+                json.optJSONArray("captions")?.let { values ->
+                    require(values.length() <= 100)
+                    (0 until values.length()).map { values.getString(it) }
+                }.orEmpty(),
+                if (json.isNull("sha256")) null else requireNotNull(FileDigest.normalizedExpected(json.getString("sha256"))),
             ),
             choice,
             tree,
@@ -318,6 +329,8 @@ internal object DownloadQueue {
             json.optBoolean("paused", false),
             json.optLong("notBefore", 0),
             local,
+            if (json.isNull("replacementUrl")) null else Safety.url(json.getString("replacementUrl")).also { require(local == null && json.getBoolean("direct")) },
+            if (json.isNull("collection")) null else json.getString("collection").take(60),
         )
     }
 }

@@ -17,8 +17,17 @@ OUT=Path('acceptance-evidence')
 
 
 def adb(*args, binary=False):
-    result=subprocess.run(['adb',*map(str,args)],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=90)
-    return result.stdout if binary else result.stdout.decode('utf-8',errors='replace').strip()
+    # USB/ADB may reconnect while an emulator is under host memory pressure.
+    # Replay only read operations; taps, installs and service actions stay single-shot.
+    attempts = 3 if args[0] in ("pull","exec-out","logcat") else 1
+    for attempt in range(attempts):
+        result = subprocess.run(["adb", *map(str,args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+        if result.returncode == 0:
+            return result.stdout if binary else result.stdout.decode("utf-8", errors="replace").strip()
+        if attempt + 1 == attempts:
+            raise RuntimeError(f"adb {args[0]} failed: {result.stderr.decode('utf-8', errors='replace')}")
+        time.sleep(2)
+
 
 
 def shell(*args): return adb('shell',*args)
@@ -42,8 +51,12 @@ def window():
 
 
 def find(tree, label):
-    return next((n for n in tree.iter('node') if label in (
-        n.get('text'),n.get('content-desc'),n.get('resource-id')) and n.get('enabled')=='true'),None)
+    # Compose inserts optional zero-width break opportunities into long file names.
+    def comparable(value):
+        return (value or "").replace("\u200b", "")
+    return next((n for n in tree.iter("node") if comparable(label) in
+        [comparable(n.get(key)) for key in ("text", "content-desc", "resource-id")] and
+        n.get("enabled") == "true"), None)
 
 
 def wait(label, timeout=90):
@@ -97,6 +110,8 @@ def start(): shell('am','start','-W','-n',PACKAGE+'/.MainActivity')
 
 
 def download(url, extension):
+    # An independent source identity makes repeated test runs safe on a reused QA AVD.
+    url += ("&" if "?" in url else "?") + "acceptance=" + str(time.time_ns())
     before=files()
     shell('am','start','-W','-n',PACKAGE+'/.MainActivity','-a','android.intent.action.SEND',
           '-t','text/plain','--es','android.intent.extra.TEXT',url)
@@ -131,18 +146,18 @@ def main(apk, expected, page_size):
         shell('setprop','pm.16kb.app_compat.disabled','true')
         assert shell('getprop','bionic.linker.16kb.app_compat.enabled')=='false'
         assert shell('getprop','pm.16kb.app_compat.disabled')=='true'
-    adb('install',apk)
+    adb('install','-r',apk)
     shell('mkdir','-p','/sdcard/Download/dosos73')
     shell('pm','grant',PACKAGE,'android.permission.POST_NOTIFICATIONS')
     shell('wm','size','1080x2400');shell('wm','density','420')
     shell('input','keyevent','KEYCODE_WAKEUP');shell('wm','dismiss-keyguard')
     shell('cmd','locale','set-app-locales',PACKAGE,'--user','0','--locales','en')
     adb('logcat','-c')
-    start();wait('Download media');capture('home-en')
+    start();wait('New download');capture('home-en')
     shell('cmd','locale','set-app-locales',PACKAGE,'--user','0','--locales','ar')
-    start();wait('تحميل الوسائط');capture('home-ar')
+    start();wait('تحميل جديد');capture('home-ar')
     shell('cmd','locale','set-app-locales',PACKAGE,'--user','0','--locales','en')
-    start();wait('Download media')
+    start();wait('New download')
     print('Exact APK installed and launched',flush=True)
     # Public test media, fetched only by this explicitly invoked acceptance workflow.
     video=download('https://raw.githubusercontent.com/mediaelement/mediaelement-files/master/big_buck_bunny.mp4','.mp4')
@@ -175,8 +190,14 @@ def main(apk, expected, page_size):
     click('File actions');click('Convert video to MP3');click('offline_start',scroll=True)
     converted=new_file(before,'.mp3',timeout=240)
     host=OUT/'converted.mp3';adb('pull',converted,host)
-    probe=subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=codec_name,codec_type','-of','json',str(host)],text=True)
-    assert any(s['codec_name']=='mp3' and s['codec_type']=='audio' for s in json.loads(probe)['streams'])
+    import shutil
+    if shutil.which("ffprobe"):
+        probe=subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=codec_name,codec_type','-of','json',str(host)],text=True)
+        assert any(s['codec_name']=='mp3' and s['codec_type']=='audio' for s in json.loads(probe)['streams'])
+    else:
+        from mutagen.mp3 import MP3
+        info = MP3(host).info
+        assert info.layer == 3 and info.length > 0 and info.bitrate > 0
     print('Offline video-to-MP3 conversion passed',flush=True)
     shell('svc','wifi','enable');shell('svc','data','enable');time.sleep(5)
     download('https://raw.githubusercontent.com/mediaelement/mediaelement-files/master/AirReview-Landmarks-02-ChasingCorporate.mp3','.mp3')
@@ -209,7 +230,9 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--apk',type=Path,required=True);p.add_argument('--sha256',required=True)
     p.add_argument('--page-size',type=int,required=True)
+    p.add_argument('--evidence', type=Path, default=OUT)
     a=p.parse_args()
+    OUT=a.evidence
     try: main(a.apk,a.sha256,a.page_size)
     finally:
         OUT.mkdir(exist_ok=True)

@@ -108,7 +108,7 @@ internal object DownloadNotifications {
             .setContentText(text)
             .build()
 
-    fun progress(service: Context, state: TransferState): Notification {
+    fun progress(service: Context, state: TransferState, task: DownloadTask? = Transfers.currentTask?.takeIf { it.analysis.title == state.title }): Notification {
         val context = DososLocale.wrap(service)
         val locale = DososLocale.locale(service)
         val percent = state.percent?.let { (it * 100).toInt().coerceIn(0, 100) }
@@ -120,7 +120,7 @@ internal object DownloadNotifications {
         val publicText = if (percent != null) "$phase  ${percentLabel(percent / 100f, locale)}" else phase
         return NotificationCompat.Builder(context, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle(Transfers.currentTask?.takeIf { it.analysis.title == state.title }
+            .setContentTitle(task
                 ?.let { DownloadBoard.displayName(it) } ?: state.title.ifBlank { context.getString(R.string.brand_name) })
             .setContentText(line)
             .setSubText(percent?.let { percentLabel(it / 100f, locale) })
@@ -136,6 +136,12 @@ internal object DownloadNotifications {
             .apply {
                 if (state.phase == Phase.DOWNLOADING)
                     addAction(0, context.getString(R.string.pause), command(service, "pause", 71))
+                task?.takeIf { state.phase == Phase.DOWNLOADING && it.analysis.direct }?.let { task ->
+                    val intent = Intent(service, DownloadService::class.java).setAction("quiet")
+                        .setData(android.net.Uri.parse("dosos73://quiet/" + task.id))
+                    addAction(0, context.getString(if (QuietTransfer.enabled(task.id)) R.string.quiet_off else R.string.quiet_enable),
+                        PendingIntent.getForegroundService(service, 79, intent, PendingIntent.FLAG_IMMUTABLE))
+                }
                 if (state.active) addAction(0, context.getString(R.string.cancel), command(service, "cancel", 72))
             }
             .build()

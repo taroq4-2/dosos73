@@ -41,6 +41,7 @@ internal fun SettingsScreen(customFolder: Boolean, onLanguage: (String) -> Unit,
                 Text(stringResource(R.string.default_folder))
             }
             FreeSpaceRow()
+            FilingRuleEditor()
             ListRow(Glyph.LAYERS, stringResource(R.string.batch_title), null, onBatch, Modifier.testTag("batch"),
                 tint = palette.audio)
             ListRow(Glyph.INFO, stringResource(R.string.download_behavior), stringResource(R.string.pause_explanation),

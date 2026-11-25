@@ -226,5 +226,35 @@
     <string name="quick_sensitive">محتوى الحافظة محدد على أنه حساس. الصق الرابط يدويًا إذا أردت استخدامه.</string>
     <string name="quick_pin_unavailable">تعذرت إضافة الاختصار عبر مشغّل الشاشة الرئيسية. يمكنك استخدام زر اللصق داخل dosos73.</string>
     <string name="quick_setup_unavailable">تعذر فتح إعدادات الإيماءات. اتبع الخطوات الخاصة بهاتفك في هذه الصفحة.</string>
+    <string name="quiet_enable">خفض السرعة ٣٠ دقيقة</string>
+    <string name="quiet_off">استعادة السرعة</string>
+    <string name="space_plan">المساحة المؤقتة المقدّرة %1$s. المتاح على الجهاز %2$s.</string>
+    <string name="space_unknown">لم يعلن المصدر الحجم. المتاح على الجهاز %1$s.</string>
+    <string name="space_low">قد لا تكفي المساحة. جرّب جودة أقل أو وجهة أخرى.</string>
+    <string name="clip_action">تصدير مقطع</string>
+    <string name="clip_from">البداية (د:ث)</string>
+    <string name="clip_to">النهاية (د:ث)</string>
+    <string name="clip_hint">يمكن إدخال الوقت بالثواني. يبدأ الفيديو قرب إطار مفتاحي.</string>
+    <string name="clip_network">يُجلب الجزء المطلوب من روابط MP4 المباشرة الداعمة. بقية المصادر تُنزّل كاملة قبل قصها.</string>
+    <string name="clip_clear">استخدام المدة كاملة</string>
+    <string name="sub_track">لغة الترجمة</string>
+    <string name="sub_none">بلا ترجمة</string>
+    <string name="source_digest">بصمة GitHub التي ستُفحص قبل الحفظ %1$s</string>
+    <string name="clip_range_error">اختر نهاية بعد البداية وضمن مدة الملف.</string>
+    <string name="renew_link">رابط بديل (اختياري)</string>
+    <string name="renew_hint">يمكن استئناف الجزء المحفوظ عندما يؤكد الخادم تطابق الملف وإصداره.</string>
+    <string name="diagnostic">معاينة تقرير التشخيص</string>
+    <string name="report_note">يتضمن فقط إصدار التطبيق وأندرويد والمعمارية ورمز الفشل.</string>
+    <string name="batch_known">سبق حفظه</string>
+    <string name="batch_new">اختيار جديد</string>
+    <string name="batch_missing_only">تحديد الملفات الناقصة</string>
+    <string name="batch_estimate">مجموع الأحجام المعروفة %1$s · ملفات مجهولة الحجم %2$d</string>
+    <string name="filing_rules">قواعد تنظيم الملفات</string>
+    <string name="rule_filter">امتداد الملف أو نطاق المصدر بالضبط</string>
+    <string name="rule_folder">اختيار مجلد للقاعدة</string>
+    <string name="rule_invalid">أدخل امتدادًا مثل mp3 أو نطاقًا مثل github.com.</string>
+    <string name="rule_target">مجلد الحفظ %1$s</string>
+    <string name="source_changed">يشير المصدر الآن إلى ملف مختلف. ابدأ تنزيلًا جديدًا أو أدخل رابط الملف الأصلي.</string>
+    <string name="resume_range_error">أعاد الخادم نطاقًا غير متوافق. احتُفظ بالجزء الذي سبق تنزيله.</string>
 </resources>
 

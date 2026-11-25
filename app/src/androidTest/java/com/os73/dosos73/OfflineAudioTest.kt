@@ -1,5 +1,6 @@
 package com.os73.dosos73
 
+import okhttp3.ResponseBody.Companion.toResponseBody
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -89,7 +90,7 @@ class OfflineAudioTest {
         } finally { runCatching { codec.stop() }; codec.release() }
     }
 
-    private fun fixture(folder: File, audio: Boolean = true): File {
+    private fun fixture(folder: File, audio: Boolean = true, repeats: Int = 1): File {
         val video = encode(true)
         val sound = if (audio) encode(false) else null
         val file = File(folder, "source.mp4")
@@ -98,8 +99,16 @@ class OfflineAudioTest {
             val videoIndex = muxer.addTrack(video.format)
             val audioIndex = sound?.let { muxer.addTrack(it.format) }
             muxer.start()
-            video.samples.forEach { muxer.writeSampleData(videoIndex, ByteBuffer.wrap(it.bytes), it.info) }
-            sound?.samples?.forEach { muxer.writeSampleData(checkNotNull(audioIndex), ByteBuffer.wrap(it.bytes), it.info) }
+            repeat(repeats) { index ->
+                fun write(track: Track, trackIndex: Int) = track.samples.forEach { sample ->
+                    val info = MediaCodec.BufferInfo().apply { set(sample.info.offset, sample.info.size,
+                        sample.info.presentationTimeUs + index * 1_100_000L, sample.info.flags) }
+                    muxer.writeSampleData(trackIndex, ByteBuffer.wrap(sample.bytes), info)
+                }
+                write(video, videoIndex)
+                if (sound != null) write(sound, checkNotNull(audioIndex))
+            }
+
             muxer.stop()
         } finally { muxer.release() }
         return file
@@ -112,6 +121,80 @@ class OfflineAudioTest {
     }
 
     private fun hash(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).toList()
+
+    @Test fun extractsDirectMp4UsingVerifiedRanges() = runBlocking {
+        val folder = File(context.cacheDir,"ranges-" + UUID.randomUUID()).apply { mkdirs() }
+        try {
+            val input = fixture(folder, repeats = 5)
+            val bytes = input.readBytes()
+            val ranges = mutableListOf<String>()
+            val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val req = chain.request()
+                val range = requireNotNull(req.header("Range"))
+                synchronized(ranges) { ranges += range }
+                val (a,b) = range.removePrefix("bytes=").split("-").map(String::toInt)
+                okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(206).message("Partial Content").header("ETag","\"immutable\"")
+                    .header("Content-Type","video/mp4").header("Content-Range","bytes $a-$b/${bytes.size}")
+                    .body(bytes.copyOfRange(a,b+1).toResponseBody()).build()
+            }.build()
+            val result = File(folder,"range.mp4")
+            assertTrue(RemoteMp4Clip.tryExport(DirectDownloader(client),"https://example.com/demo.mp4",result,ClipRange(1,2),"qa") {})
+            assertEquals("bytes=0-0",ranges.first())
+            assertTrue(ranges.size >= 2)
+            OutputStore(context).validate(result,Kind.VIDEO,expectsAudio=true)
+        } finally { folder.deleteRecursively() }
+    }
+
+    @Test fun publishesOfflineSubtitleAndFilingRule() = runBlocking {
+        val folder = File(context.cacheDir,"captions-" + UUID.randomUUID()).apply { mkdirs() }
+        val dir = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ADownload")
+        try {
+            val file = fixture(folder, repeats = 4)
+            val choice = Choice("video",Kind.VIDEO,"mp4","Original", expectsAudio=true, subtitle="ar")
+            val analysis = Analysis("https://example.com/media","caption-test",listOf(choice),false,subtitles=listOf("ar"))
+            FilingRules.set(context,"example.com",dir,"Lessons")
+            assertEquals(dir,FilingRules.match(context,analysis,choice))
+            assertEquals("Lessons",FilingRules.collection(context,analysis,choice))
+            val task = DownloadTask(analysis,choice,null,collection="Lessons")
+            val decoded = DownloadQueue.decodeTask(DownloadQueue.encodeTask(task))
+            assertEquals(task,decoded)
+            var published: Uri? = null
+            val processor = TransferProcessor(context, {}, { _, staging ->
+                File(staging,"media.ar.srt").writeText("1\n00:00:00,000 --> 00:00:02,000\nمرحبا\n")
+                file
+            }, { false }, { published = it.uri })
+            assertEquals(Phase.COMPLETE,processor.run(task,""))
+            val uri = requireNotNull(published)
+            val caption = requireNotNull(Captions.uri(context,uri))
+            try {
+                assertEquals("Lessons",LibraryPreferences.collection(context,uri.toString()))
+                assertTrue(context.contentResolver.openInputStream(caption)!!.bufferedReader().use { it.readText() }.contains("مرحبا"))
+            } finally {
+                context.contentResolver.delete(caption,null,null)
+                context.contentResolver.delete(uri,null,null)
+            }
+        } finally { FilingRules.set(context,"example.com",null);folder.deleteRecursively() }
+    }
+
+    @Test fun exportsRealLocalClipAndKeepsOriginal() = runBlocking {
+        val folder = File(context.cacheDir, "clip-"+UUID.randomUUID()).apply { mkdirs() }
+        try {
+            val input = fixture(folder, repeats = 4)
+            val original = hash(input)
+            val uri = publishInput(input)
+            for (base in listOf(OfflineAudio.CHOICE, OfflineAudio.VIDEO)) {
+                val choice = base.copy(clip = ClipRange(1, 2))
+                val result = OfflineAudio(context).convert(uri,File(folder,choice.extension),choice) { _, _ -> }
+                OutputStore(context).validate(result, choice.kind)
+                MediaMetadataRetriever().use {
+                    it.setDataSource(result.absolutePath)
+                    assertTrue(it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() in 700..2200)
+                }
+            }
+            assertEquals(original, hash(input))
+        } finally { RecoveryTestDocumentsProvider.reset(); folder.deleteRecursively() }
+    }
 
     @Test fun convertsRealVideoToPlayableMp3AndKeepsOriginalBytes() = runBlocking {
         val folder = File(context.cacheDir, "offline-audio-test-${UUID.randomUUID()}").apply { mkdirs() }

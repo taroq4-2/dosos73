@@ -97,6 +97,8 @@ class DownloadWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onDisabled(context: Context) { WidgetUpdater.stop() }
+
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
         WidgetUpdater.render(context, WidgetUpdater.snapshot(context), intArrayOf(id))
     }
@@ -105,13 +107,16 @@ class DownloadWidgetProvider : AppWidgetProvider() {
 internal object WidgetUpdater {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    @Volatile private var started = false
+    @Volatile private var observer: kotlinx.coroutines.Job? = null
+
+    @Synchronized fun stop() { observer?.cancel(); observer = null }
 
     /** Called once per process from [DososApp]. Observes; never wakes the device on its own. */
-    fun start(app: Context) {
-        if (started) return
-        started = true
-        scope.launch {
+    @Synchronized fun start(app: Context) {
+        if (observer?.isActive == true) return
+        val ids = AppWidgetManager.getInstance(app)?.getAppWidgetIds(ComponentName(app, DownloadWidgetProvider::class.java))
+        if (ids == null || ids.isEmpty()) return
+        observer = scope.launch {
             combine(DownloadBoard.observe { TransferFiles.checkpoint(app, it) }, Transfers.state,
                 requests.onStart { emit(Unit) }) { items, last, _ ->
                 WidgetModel.from(items, last, SurfacePrivacy.widgetNames(app))
@@ -134,7 +139,7 @@ internal object WidgetUpdater {
     }
 
     fun requestUpdate(context: Context) {
-        if (!started) start(context.applicationContext)
+        if (observer?.isActive != true) { startIfPlaced(context.applicationContext); return }
         requests.tryEmit(Unit)
     }
 

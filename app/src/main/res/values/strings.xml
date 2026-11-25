@@ -226,5 +226,35 @@
     <string name="quick_sensitive">This clipboard content is marked sensitive. Paste the link manually if you want to use it.</string>
     <string name="quick_pin_unavailable">Your launcher could not add the shortcut. You can still use Paste inside dosos73.</string>
     <string name="quick_setup_unavailable">Could not open gesture setup. Follow the phone-specific steps on this page.</string>
+    <string name="quiet_enable">Slow for 30 min</string>
+    <string name="quiet_off">Restore speed</string>
+    <string name="space_plan">Estimated staging space: %1$s. Available on device: %2$s.</string>
+    <string name="space_unknown">The source did not report a size. Available on device: %1$s.</string>
+    <string name="space_low">Free space may be insufficient. Try a lower quality or another destination.</string>
+    <string name="clip_action">Export a clip</string>
+    <string name="clip_from">Start (m:ss)</string>
+    <string name="clip_to">End (m:ss)</string>
+    <string name="clip_hint">Times may be entered in seconds. Video starts at a nearby keyframe.</string>
+    <string name="clip_network">Supported direct MP4 links use byte ranges. Other sources download in full before trimming.</string>
+    <string name="clip_clear">Use full duration</string>
+    <string name="sub_track">Subtitle track</string>
+    <string name="sub_none">No subtitles</string>
+    <string name="source_digest">GitHub SHA-256 (checked before saving): %1$s</string>
+    <string name="clip_range_error">Choose an end after the start, within the media duration.</string>
+    <string name="renew_link">Replacement link (optional)</string>
+    <string name="renew_hint">A partial file can resume when the server confirms the same file and version.</string>
+    <string name="diagnostic">Preview diagnostic report</string>
+    <string name="report_note">Includes only app version, Android version, architecture and failure code.</string>
+    <string name="batch_known">Previously saved</string>
+    <string name="batch_new">New selection</string>
+    <string name="batch_missing_only">Select missing files</string>
+    <string name="batch_estimate">Known total: %1$s · Unknown sizes: %2$d</string>
+    <string name="filing_rules">Automatic filing rules</string>
+    <string name="rule_filter">File extension or exact source domain</string>
+    <string name="rule_folder">Choose folder for this rule</string>
+    <string name="rule_invalid">Enter an extension such as mp3 or a domain such as github.com.</string>
+    <string name="rule_target">Folder: %1$s</string>
+    <string name="source_changed">The source now identifies a different file. Start a new download or supply a link to the original file.</string>
+    <string name="resume_range_error">The server returned an inconsistent byte range. The saved prefix was kept.</string>
 </resources>
 

@@ -82,14 +82,16 @@ class OfflineAudio(private val context: Context) {
         return name to bytes
     }
 
-    private fun metadata(descriptor: ParcelFileDescriptor): Long {
+    private fun metadata(descriptor: ParcelFileDescriptor, video: Boolean = false, allowSilent: Boolean = false): Long {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(descriptor.fileDescriptor)
             val mime = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty()
-            if (!mime.startsWith("video/") || retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes")
+            if (!mime.startsWith("video/") && !mime.startsWith("audio/")) throw OfflineAudioException(R.string.offline_error_video)
+            if (video && retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes")
                 throw OfflineAudioException(R.string.offline_error_video)
-            if (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != "yes")
+            if (!video && retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != "yes" &&
+                !allowSilent)
                 throw OfflineAudioException(R.string.offline_error_no_audio)
             return retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0) ?: 0
         } catch (error: OfflineAudioException) { throw error }
@@ -98,14 +100,14 @@ class OfflineAudio(private val context: Context) {
     }
 
     /** Metadata and provider access stay off the main thread and share cancellation ownership. */
-    suspend fun inspect(uri: Uri): LocalAudioInput = invocation { active ->
+    suspend fun inspect(uri: Uri, allowSilent: Boolean = false): LocalAudioInput = invocation { active ->
         try {
             val (name, bytes) = nameAndSize(uri, active)
             if (bytes == 0L) throw OfflineAudioException(R.string.offline_error_empty)
             val descriptor = open(uri, active)
             // A cloud provider may return a pipe. Do not consume or block on it for preview;
             // conversion validates the complete private copy before FFmpeg sees any input.
-            val duration = try { if (descriptor.statSize < 0) 0L else metadata(descriptor) }
+            val duration = try { if (descriptor.statSize < 0) 0L else metadata(descriptor, allowSilent = allowSilent) }
                 finally { active.descriptor.compareAndSet(descriptor, null); descriptor.close() }
             active.checkActive()
             LocalAudioInput(uri, name, bytes, duration)
@@ -116,11 +118,11 @@ class OfflineAudio(private val context: Context) {
         }
     }
 
-    suspend fun convert(source: Uri, directory: File, progress: (Float?, Boolean) -> Unit): File = invocation { active ->
+    suspend fun convert(source: Uri, directory: File, choice: Choice = CHOICE, progress: (Float?, Boolean) -> Unit): File = invocation { active ->
         check(directory.mkdirs() || directory.isDirectory)
         // A private, fixed file name prevents a provider display name from becoming a path or option.
         val input = File(directory, "offline-input")
-        val output = File(directory, "offline-audio.mp3")
+        val output = File(directory, "offline-output.${choice.extension}")
         var successful = false
         try {
             val (_, expected) = nameAndSize(source, active)
@@ -174,12 +176,13 @@ class OfflineAudio(private val context: Context) {
             active.checkActive()
             progress(1f, false)
             active.checkActive()
-            val duration = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY).use { metadata(it) }
+            val duration = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY).use { metadata(it, choice.kind == Kind.VIDEO) }
+            require(choice.clip?.let { it.end * 1000 <= duration } != false)
             active.checkActive()
             // MP3's maximum 320 kb/s plus room for headers, without trusting provider size.
             val maximumOutput = duration.takeIf { it > 0 && it <= (Long.MAX_VALUE - 1048576) / 40 }
                 ?.let { it * 40 + 1048576 }
-            StoragePolicy.requireAvailable(StatFs(directory.absolutePath).availableBytes, maximumOutput)
+            StoragePolicy.requireAvailable(StatFs(directory.absolutePath).availableBytes, if (choice.kind == Kind.VIDEO) copied else maximumOutput)
             EngineRuntime.initialize(context)
             active.checkActive()
             // Always refresh from the APK, never execute code supplied by a document provider.
@@ -193,6 +196,7 @@ class OfflineAudio(private val context: Context) {
                 session.execute(listOf(
                     File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so").absolutePath,
                     input.absolutePath, output.absolutePath, duration.toString(),
+                    (choice.clip?.start ?: 0).toString(), (choice.clip?.end ?: 0).toString(), choice.extension,
                 )) { percent, processing ->
                     active.checkActive()
                     StoragePolicy.requireAvailable(StatFs(directory.absolutePath).availableBytes, null)
@@ -218,6 +222,7 @@ class OfflineAudio(private val context: Context) {
     }
 
     companion object {
+        val VIDEO = Choice("local-video", Kind.VIDEO, "mp4", "MP4")
         val CHOICE = Choice("local-mp3", Kind.AUDIO, "mp3", "MP3 V0", expectsAudio = true)
     }
 }
