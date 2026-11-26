@@ -45,10 +45,10 @@ class DesignContrastTest {
 
     @Test
     fun referenceIdentityIsTheDarkPalette() {
-        // Tokens requested in the design reference (DOSOS73_MASTER_PROMPT_AR.md section 8).
-        assertTrue(DososPalettes.Dark.background == Color(0xFF0B1929))
-        assertTrue(DososPalettes.Dark.surface == Color(0xFF14273A))
-        assertTrue(DososPalettes.Dark.accent == Color(0xFF42D9CC))
-        assertTrue(DososPalettes.Dark.text == Color(0xFFE4F5F4))
+        // Pin the dark identity used by the home screen, splash and widget.
+        assertTrue(DososPalettes.Dark.background == Color(0xFF0F1523))
+        assertTrue(DososPalettes.Dark.surface == Color(0xFF181F31))
+        assertTrue(DososPalettes.Dark.accent == Color(0xFF9CBFFF))
+        assertTrue(DososPalettes.Dark.text == Color(0xFFF2F4FF))
     }
 }

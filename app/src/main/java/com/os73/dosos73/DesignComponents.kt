@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -131,7 +132,7 @@ internal fun ListRow(
 @Composable
 internal fun GroupTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = Neon.Text,
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).semantics { heading() })
 }
 
 /** Square shortcut (reference: Video / Audio / File / Downloads). */

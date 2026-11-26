@@ -5,15 +5,9 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Home -->
-    <string name="home_tagline">The all-in-one media and file downloader</string>
-    <string name="new_download_hint">Paste a video, audio or file link to start downloading.</string>
+    <string name="new_download_hint">Paste a link to see available formats and quality.</string>
     <string name="url_placeholder">Paste the link here…</string>
     <string name="analyze_link">Analyze link</string>
-    <string name="shortcut_files">Files</string>
-    <string name="shortcut_video_hint">Prefer video formats</string>
-    <string name="shortcut_audio_hint">Prefer audio formats</string>
-    <string name="row_quick_settings">Quick settings</string>
-    <string name="row_quick_settings_hint">Save location · network · appearance</string>
     <string name="row_supported">Supported links</string>
     <string name="row_supported_hint">Direct files · GitHub · F-Droid · media sites</string>
     <string name="row_tools">More tools</string>

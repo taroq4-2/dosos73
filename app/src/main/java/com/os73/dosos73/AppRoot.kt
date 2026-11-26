@@ -465,10 +465,7 @@ internal fun MainActivity.AppScreen(model: MainViewModel, sharedGeneration: Int,
                                 page = "files"
                                 refresh()
                             },
-                            onAudio = {
-                                model.prefer(Kind.AUDIO)
-                                message(R.string.audio_tool_hint)
-                            },
+                            onAudio = { model.prefer(Kind.AUDIO) },
                             onFolder = { picker.launch(tree) },
                             onDefaultFolder = {
                                 manualFolder = true

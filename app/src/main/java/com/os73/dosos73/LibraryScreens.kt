@@ -21,6 +21,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
@@ -36,12 +38,13 @@ internal fun ScreenHeader(title: String, glyph: Glyph, onSearch: () -> Unit,
     menu: (@Composable (close: () -> Unit) -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(CardShape).background(LocalPalette.current.surface).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconTile(glyph, Neon.Cyan, 44.dp)
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        IconTile(glyph, Neon.Cyan, 38.dp)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         IconAction(Glyph.SEARCH, stringResource(R.string.search), onSearch)
         if (menu != null) Box {
             IconAction(Glyph.DOTS, stringResource(R.string.more), { open = true })

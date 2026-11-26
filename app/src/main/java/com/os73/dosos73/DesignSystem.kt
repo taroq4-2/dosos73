@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Design tokens. Every colour on screen comes from here; screens never hold literal colours.
- * Dark is the reference look (deep navy, elegant cards, interactive teal); Light keeps the same
+ * Dark is the reference look (deep navy, layered cards, blue accents); Light keeps the same
  * hierarchy with AA contrast (checked in `DesignContrastTest`).
  */
 @Immutable
@@ -62,19 +62,19 @@ data class DososPalette(
 
 internal object DososPalettes {
     val Dark = DososPalette(
-        background = Color(0xFF0B1929), surface = Color(0xFF14273A), raised = Color(0xFF1C3349),
-        line = Color(0xFF26425B), accent = Color(0xFF42D9CC), accentSoft = Color(0xFF1E5C61),
-        onAccent = Color(0xFF04201F), text = Color(0xFFE4F5F4), secondary = Color(0xFFA3BCC6),
-        muted = Color(0xFF8AA3AF), error = Color(0xFFFF7A8A), success = Color(0xFF4ADE9B),
-        warning = Color(0xFFF5B547), video = Color(0xFF3B82F6), audio = Color(0xFF8B5CF6),
+        background = Color(0xFF0F1523), surface = Color(0xFF181F31), raised = Color(0xFF222D43),
+        line = Color(0xFF38455D), accent = Color(0xFF9CBFFF), accentSoft = Color(0xFF293B60),
+        onAccent = Color(0xFF101E36), text = Color(0xFFF2F4FF), secondary = Color(0xFFB6C3D9),
+        muted = Color(0xFFA3B1C8), error = Color(0xFFFF7A8A), success = Color(0xFF4ADE9B),
+        warning = Color(0xFFF5B547), video = Color(0xFF3B82F6), audio = Color(0xFFBAA9F7),
         document = Color(0xFFE5484D), app = Color(0xFF3DDC84), archive = Color(0xFFF59E0B),
         image = Color(0xFFEC4899), program = Color(0xFF64748B), dark = true,
     )
     val Light = DososPalette(
-        background = Color(0xFFF2F7F9), surface = Color(0xFFFFFFFF), raised = Color(0xFFE6EFF3),
-        line = Color(0xFFCFDDE5), accent = Color(0xFF0A7068), accentSoft = Color(0xFFCDEDEA),
-        onAccent = Color(0xFFFFFFFF), text = Color(0xFF0B1929), secondary = Color(0xFF3D5466),
-        muted = Color(0xFF566C7D), error = Color(0xFFB3261E), success = Color(0xFF15803D),
+        background = Color(0xFFF3F5FA), surface = Color(0xFFFFFFFF), raised = Color(0xFFE7ECF5),
+        line = Color(0xFFCED7E5), accent = Color(0xFF365EA3), accentSoft = Color(0xFFDEE9FF),
+        onAccent = Color(0xFFFFFFFF), text = Color(0xFF0F1523), secondary = Color(0xFF425572),
+        muted = Color(0xFF536783), error = Color(0xFFB3261E), success = Color(0xFF15803D),
         warning = Color(0xFFB45309), video = Color(0xFF2563EB), audio = Color(0xFF7C3AED),
         document = Color(0xFFD02F36), app = Color(0xFF16A34A), archive = Color(0xFFD97706),
         image = Color(0xFFDB2777), program = Color(0xFF475569), dark = false,

@@ -68,7 +68,6 @@
     <string name="composer_opened">Mail composer opened. Review and send the message there.</string>
     <string name="error_disk_full">Storage is full. Free space on the device and destination, then try again.</string>
     <string name="brand_name">dosos73</string>
-    <string name="dropdown_indicator">\u00a0\u00a0▾</string>
     <string name="speed_value">%1$s/s</string>
     <string name="transfer_amount">%1$s / %2$s</string>
     <string name="nothing_to_paste">There is no link in the clipboard. Copy a link first.</string>
@@ -111,7 +110,6 @@
     <string name="language_en">English</string>
     <string name="download_behavior">Download behavior</string>
     <string name="pause_explanation">Downloads can pause. Saved data is reused only after the source, strong ETag and byte range are verified. Changed links, unverified sources and segmented streams restart safely.</string>
-    <string name="audio_tool_hint">Paste a supported link. Audio formats will be selected when available.</string>
     <string name="close">Close</string>
     <string name="confirm">Confirm</string>
     <string name="delete_confirmation">Delete “%1$s” from storage? This cannot be undone.</string>
@@ -256,5 +254,10 @@
     <string name="rule_target">Folder: %1$s</string>
     <string name="source_changed">The source now identifies a different file. Start a new download or supply a link to the original file.</string>
     <string name="resume_range_error">The server returned an inconsistent byte range. The saved prefix was kept.</string>
+    <string name="home_paste_link">Paste a link</string>
+    <string name="home_workspace">Workspace</string>
+    <string name="home_media_preference">Preferred media type</string>
+    <string name="home_queue_hint">Progress and queue</string>
+    <string name="home_library_hint">Open saved files</string>
 </resources>
 

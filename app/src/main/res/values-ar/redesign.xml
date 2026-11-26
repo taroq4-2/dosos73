@@ -5,15 +5,9 @@
     <string name="nav_settings">الإعدادات</string>
 
     <!-- الرئيسية -->
-    <string name="home_tagline">محرك الوسائط والملفات الشامل</string>
-    <string name="new_download_hint">الصق رابط فيديو أو صوت أو ملف لبدء التحميل.</string>
+    <string name="new_download_hint">الصق الرابط لعرض الصيغ وخيارات الجودة المتاحة.</string>
     <string name="url_placeholder">ألصق الرابط هنا…</string>
     <string name="analyze_link">تحليل الرابط</string>
-    <string name="shortcut_files">ملفات</string>
-    <string name="shortcut_video_hint">تفضيل صيغ الفيديو</string>
-    <string name="shortcut_audio_hint">تفضيل صيغ الصوت</string>
-    <string name="row_quick_settings">الإعدادات السريعة</string>
-    <string name="row_quick_settings_hint">مكان الحفظ · الشبكة · المظهر</string>
     <string name="row_supported">الروابط المدعومة</string>
     <string name="row_supported_hint">ملفات مباشرة · GitHub · F-Droid · مواقع الوسائط</string>
     <string name="row_tools">أدوات إضافية</string>

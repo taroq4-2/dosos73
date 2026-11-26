@@ -1,7 +1,6 @@
 package com.os73.dosos73
 
 import android.content.Context
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Choice, String?) -> Unit) {
     val context = LocalContext.current
@@ -52,7 +52,7 @@ internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Cho
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.preset_title), style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { name = ""; notice = null; dialog = "save" },
                 enabled = loaded && !busy && selected != null, modifier = Modifier.testTag("preset_save")) {
                 Text(stringResource(R.string.preset_save))
@@ -132,7 +132,7 @@ internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Cho
                             style = MaterialTheme.typography.bodySmall)
                         Text(stringResource(if (preset.tree == null) R.string.preset_default_folder else R.string.preset_custom_folder),
                             style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(enabled = !busy, onClick = {
                                 val choice = preset.match(analysis.choices)
                                 if (choice == null) notice = R.string.preset_unavailable

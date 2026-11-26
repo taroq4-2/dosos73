@@ -226,7 +226,7 @@ internal fun ChoiceMenu(label: String, value: String, items: @Composable (() -> 
                 Text(label, style = MaterialTheme.typography.labelSmall, color = Neon.Secondary)
                 Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(stringResource(R.string.dropdown_indicator), color = Neon.Secondary)
+            Symbol(Glyph.EXPAND, modifier = Modifier.size(18.dp), color = Neon.Secondary)
         }
         DropdownMenu(expanded, { expanded = false }) { items { expanded = false } }
     }
@@ -391,7 +391,6 @@ internal fun AnalysisOptions(screen: ScreenState, customFolder: Boolean, onSelec
     onPreset: (Choice, String?) -> Unit = { _, _ -> }) {
     val locale = LocalConfiguration.current.locales[0]
     screen.analysis?.let { analysis ->
-        PresetControls(analysis, screen.selected, onPreset)
         Panel {
             Text(
                 analysis.title,
@@ -493,5 +492,6 @@ internal fun AnalysisOptions(screen: ScreenState, customFolder: Boolean, onSelec
             if (customFolder)
                 TextButton(onDefaultFolder) { Text(stringResource(R.string.default_folder)) }
         }
+        PresetControls(analysis, screen.selected, onPreset)
     }
 }

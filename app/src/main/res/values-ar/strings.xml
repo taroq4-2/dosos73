@@ -68,7 +68,6 @@
     <string name="composer_opened">فُتحت مسودة البريد. راجع الرسالة وأرسلها من هناك.</string>
     <string name="error_disk_full">مساحة التخزين ممتلئة. وفّر مساحة على الجهاز وفي مكان الحفظ ثم أعد المحاولة.</string>
     <string name="brand_name">dosos73</string>
-    <string name="dropdown_indicator">\u00a0\u00a0▾</string>
     <string name="speed_value">\u2066%1$s\u2069/ث</string>
     <string name="transfer_amount">\u2066%1$s / %2$s\u2069</string>
     <string name="nothing_to_paste">لا يوجد رابط في الحافظة. انسخ رابطًا أولًا.</string>
@@ -111,7 +110,6 @@
     <string name="language_en">English</string>
     <string name="download_behavior">سلوك التنزيل</string>
     <string name="pause_explanation">يمكن إيقاف التنزيل مؤقتًا. تُستكمل البيانات المحفوظة بعد التحقق من المصدر ومعرّف ETag القوي ونطاق البايتات. الروابط المتغيرة والمصادر غير القابلة للتحقق والبث المجزأ تبدأ من جديد بأمان.</string>
-    <string name="audio_tool_hint">ألصق رابطًا مدعومًا. تُختار صيغ الصوت عند توفرها.</string>
     <string name="close">إغلاق</string>
     <string name="confirm">تأكيد</string>
     <string name="delete_confirmation">هل تريد حذف «%1$s» من التخزين؟ لا يمكن التراجع عن ذلك.</string>
@@ -256,5 +254,10 @@
     <string name="rule_target">مجلد الحفظ %1$s</string>
     <string name="source_changed">يشير المصدر الآن إلى ملف مختلف. ابدأ تنزيلًا جديدًا أو أدخل رابط الملف الأصلي.</string>
     <string name="resume_range_error">أعاد الخادم نطاقًا غير متوافق. احتُفظ بالجزء الذي سبق تنزيله.</string>
+    <string name="home_paste_link">لصق رابط</string>
+    <string name="home_workspace">مساحة العمل</string>
+    <string name="home_media_preference">نوع الوسائط المفضّل</string>
+    <string name="home_queue_hint">متابعة التقدّم والطابور</string>
+    <string name="home_library_hint">فتح الملفات المحفوظة</string>
 </resources>
 

@@ -1,5 +1,9 @@
 package com.os73.dosos73
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -27,7 +31,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 
@@ -60,18 +66,30 @@ internal fun HomeScreen(
     val hasAnalysis = screen.analysis != null
     val canAnalyze = screen.url.isNotBlank() && !screen.busy
     val urlLabel = stringResource(R.string.url)
-    Box(Modifier.fillMaxSize()) {
-        HeaderWave(Modifier.fillMaxWidth().height(190.dp))
-        Page {
-            HomeHeader(onSettings)
-            // ---- New download -------------------------------------------------------------
-            SurfaceCard(padding = 18.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconTile(Glyph.DOWNLOAD, palette.accent, 40.dp)
-                    Text(stringResource(R.string.new_download), style = MaterialTheme.typography.headlineSmall)
+    Page {
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Brand(compact = true)
+            Surface(shape = RoundedCornerShape(16.dp), color = palette.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, palette.line)) {
+                IconAction(Glyph.SETTINGS, stringResource(R.string.settings), onSettings, Modifier.testTag("settings"))
+            }
+        }
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(palette.accentSoft, palette.surface, palette.surface)))
+            .border(1.dp, palette.line, RoundedCornerShape(24.dp))) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.new_download), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.new_download_hint), style = MaterialTheme.typography.bodyMedium,
+                            color = palette.secondary)
+                    }
+                    if (LocalConfiguration.current.fontScale < 1.6f) TransferIllustration(Modifier.size(74.dp))
                 }
-                Text(stringResource(R.string.new_download_hint), style = MaterialTheme.typography.bodyMedium,
-                    color = palette.secondary)
+                if (!hasAnalysis && !screen.busy) MediaPreference(preferred, onVideo, onAudio)
                 OutlinedTextField(
                     value = screen.url,
                     onValueChange = onEdit,
@@ -82,16 +100,6 @@ internal fun HomeScreen(
                     trailingIcon = {
                         if (screen.url.isNotEmpty() && !screen.busy)
                             IconAction(Glyph.CLOSE, stringResource(R.string.clear), { onEdit("") })
-                        else
-                            FilledTonalButton(onPaste, Modifier.padding(end = 6.dp).heightIn(min = 48.dp).testTag("paste"),
-                                enabled = !screen.busy, shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.raised,
-                                    contentColor = palette.text)) {
-                                Symbol(Glyph.CLIPBOARD, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.paste))
-                            }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -119,8 +127,12 @@ internal fun HomeScreen(
                     if (screen.stage == AnalysisStage.CANCELED)
                         Text(stringResource(R.string.analysis_canceled), style = MaterialTheme.typography.bodySmall,
                             color = palette.secondary)
-                    GradientButton(stringResource(R.string.analyze_link), onAnalyze,
-                        Modifier.fillMaxWidth().testTag("analyze"), canAnalyze && startEnabled, Glyph.DOWNLOAD)
+                    if (screen.candidates.isEmpty()) {
+                        if (screen.url.isBlank()) GradientButton(stringResource(R.string.home_paste_link), onPaste,
+                            Modifier.fillMaxWidth().testTag("paste"), startEnabled, Glyph.CLIPBOARD)
+                        else GradientButton(stringResource(R.string.analyze_link), onAnalyze,
+                            Modifier.fillMaxWidth().testTag("analyze"), canAnalyze && startEnabled, Glyph.SEARCH)
+                    }
                 }
                 screen.error?.let {
                     Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("analysis_error"),
@@ -132,72 +144,105 @@ internal fun HomeScreen(
                     }
                 }
             }
-            // ---- Result ------------------------------------------------------------------
-            if (screen.candidates.isNotEmpty() && !screen.busy) CandidateList(screen.candidates, onCandidate)
-            if (hasAnalysis && screen.analysis?.direct == true) FileFacts(screen)
-            AnalysisOptions(screen, customFolder, onSelect, onFolder, onDefaultFolder, onPreset)
-            if (hasAnalysis) {
-                GradientButton(stringResource(R.string.start_short), onStart,
-                    Modifier.fillMaxWidth().testTag("download"), !screen.busy && startEnabled, Glyph.DOWNLOAD)
+        }
+        if (screen.candidates.isNotEmpty() && !screen.busy) CandidateList(screen.candidates, onCandidate)
+        if (hasAnalysis && screen.analysis?.direct == true) FileFacts(screen)
+        AnalysisOptions(screen, customFolder, onSelect, onFolder, onDefaultFolder, onPreset)
+        if (hasAnalysis) {
+            GradientButton(stringResource(R.string.start_short), onStart,
+                Modifier.fillMaxWidth().testTag("download"), !screen.busy && startEnabled, Glyph.DOWNLOAD)
+        }
+        GroupTitle(stringResource(R.string.home_workspace))
+        BoxWithConstraints {
+            val stacked = maxWidth < 310.dp || LocalConfiguration.current.fontScale >= 1.6f
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WorkspaceCard(Glyph.DOWNLOAD, R.string.downloads, R.string.home_queue_hint, palette.accent,
+                        onDownloads, Modifier.fillMaxWidth().testTag("shortcut_downloads"))
+                    WorkspaceCard(Glyph.FOLDER, R.string.nav_library, R.string.home_library_hint, palette.audio,
+                        onFiles, Modifier.fillMaxWidth().testTag("shortcut_files"))
+                }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WorkspaceCard(Glyph.DOWNLOAD, R.string.downloads, R.string.home_queue_hint, palette.accent,
+                    onDownloads, Modifier.weight(1f).testTag("shortcut_downloads"))
+                WorkspaceCard(Glyph.FOLDER, R.string.nav_library, R.string.home_library_hint, palette.audio,
+                    onFiles, Modifier.weight(1f).testTag("shortcut_files"))
             }
-            // ---- Shortcuts ---------------------------------------------------------------
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShortcutTile(Glyph.VIDEO, stringResource(R.string.video), palette.document, onVideo,
-                    Modifier.weight(1f).testTag("shortcut_video"), selected = preferred == Kind.VIDEO,
-                    description = stringResource(R.string.shortcut_video_hint))
-                ShortcutTile(Glyph.AUDIO, stringResource(R.string.audio), palette.audio, onAudio,
-                    Modifier.weight(1f).testTag("shortcut_audio"), selected = preferred == Kind.AUDIO,
-                    description = stringResource(R.string.shortcut_audio_hint))
-                ShortcutTile(Glyph.FILE, stringResource(R.string.shortcut_files), palette.video, onFiles,
-                    Modifier.weight(1f).testTag("shortcut_files"))
-                ShortcutTile(Glyph.DOWNLOAD, stringResource(R.string.downloads), palette.accent, onDownloads,
-                    Modifier.weight(1f).testTag("shortcut_downloads"))
-            }
-            // ---- Navigation rows -----------------------------------------------------------
-            SurfaceCard(padding = 8.dp) {
-                ListRow(Glyph.SETTINGS, stringResource(R.string.row_quick_settings),
-                    stringResource(R.string.row_quick_settings_hint), onSettings, Modifier.testTag("settings"))
-                HorizontalDivider(color = palette.line.copy(alpha = 0.5f))
-                ListRow(Glyph.LINK, stringResource(R.string.row_supported), stringResource(R.string.row_supported_hint),
-                    onSupported, Modifier.testTag("supported"))
-                HorizontalDivider(color = palette.line.copy(alpha = 0.5f))
-                ListRow(Glyph.LAYERS, stringResource(R.string.row_tools), stringResource(R.string.row_tools_hint),
-                    onTools, Modifier.testTag("tools"))
-            }
+        }
+        SurfaceCard(padding = 8.dp) {
+            ListRow(Glyph.LAYERS, stringResource(R.string.row_tools), stringResource(R.string.row_tools_hint),
+                onTools, Modifier.testTag("tools"), tint = palette.audio)
+            HorizontalDivider(Modifier.padding(start = 60.dp), color = palette.line)
+            ListRow(Glyph.LINK, stringResource(R.string.row_supported), stringResource(R.string.row_supported_hint),
+                onSupported, Modifier.testTag("supported"))
         }
     }
 }
 
 @Composable
-private fun HomeHeader(onSettings: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Brand(compact = true)
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.home_tagline), style = MaterialTheme.typography.bodyMedium,
-            color = Neon.Secondary, textAlign = TextAlign.Center)
-    }
-}
-
-/** Soft decorative wave behind the header (pure drawing, no bitmap). */
-@Composable
-private fun HeaderWave(modifier: Modifier) {
+private fun MediaPreference(preferred: Kind, onVideo: () -> Unit, onAudio: () -> Unit) {
     val palette = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.home_media_preference), style = MaterialTheme.typography.labelMedium,
+            color = palette.secondary)
+        Row(Modifier.fillMaxWidth().selectableGroup().clip(RoundedCornerShape(16.dp))
+            .background(palette.background).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (kind in listOf(Kind.VIDEO, Kind.AUDIO)) {
+                val selected = preferred == kind
+                val video = kind == Kind.VIDEO
+                val color = if (selected) palette.accent else palette.secondary
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                    .then(if (selected) Modifier.background(palette.raised) else Modifier)
+                    .selectable(selected, role = Role.RadioButton, onClick = if (video) onVideo else onAudio)
+                    .testTag(if (video) "shortcut_video" else "shortcut_audio").padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Symbol(if (video) Glyph.VIDEO else Glyph.AUDIO, modifier = Modifier.size(18.dp), color = color)
+                    Spacer(Modifier.width(7.dp))
+                    Text(stringResource(if (video) R.string.video else R.string.audio),
+                        color = color, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceCard(icon: Glyph, title: Int, subtitle: Int, tint: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit, modifier: Modifier) {
+    val palette = LocalPalette.current
+    Column(modifier.clip(CardShape).background(palette.surface).border(1.dp, palette.line, CardShape)
+        .clickable(role = Role.Button, onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, tint, 36.dp)
+            Symbol(Glyph.CHEVRON, modifier = Modifier.size(17.dp), color = palette.muted)
+        }
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, color = palette.text)
+        Text(stringResource(subtitle), style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+    }
+}
+
+/** Static transfer mark: layered trays and a downward arrow follow the selected palette. */
+@Composable
+private fun TransferIllustration(modifier: Modifier) {
+    val p = LocalPalette.current
     Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val fill = Path().apply {
-            moveTo(0f, h * 0.55f)
-            cubicTo(w * 0.3f, h * 0.35f, w * 0.6f, h * 0.95f, w, h * 0.6f)
-            lineTo(w, 0f); lineTo(0f, 0f); close()
+        val unit = size.minDimension / 80f
+        fun at(x: Float, y: Float) = Offset(x * unit, y * unit)
+        fun tray(y: Float, alpha: Float) {
+            val shape = Path().apply {
+                moveTo(6*unit,y*unit); lineTo(37*unit,(y-13)*unit); lineTo(74*unit,(y-2)*unit)
+                lineTo(43*unit,(y+12)*unit); close()
+            }
+            drawPath(shape, Brush.linearGradient(listOf(p.audio.copy(alpha=alpha),p.accent.copy(alpha=alpha))))
+            drawPath(shape,p.accent.copy(alpha=0.65f),style=Stroke(1.2f*unit))
         }
-        drawPath(fill, Brush.verticalGradient(listOf(palette.accent.copy(alpha = if (palette.dark) 0.10f else 0.08f),
-            palette.background.copy(alpha = 0f))))
-        val line = Path().apply {
-            moveTo(0f, h * 0.62f)
-            cubicTo(w * 0.3f, h * 0.42f, w * 0.62f, h * 1.0f, w, h * 0.66f)
-        }
-        drawPath(line, Brush.horizontalGradient(listOf(palette.accent.copy(alpha = 0f), palette.accent.copy(alpha = 0.45f),
-            palette.accent.copy(alpha = 0f))), style = Stroke(2.5f))
+        tray(64f,0.18f); tray(56f,0.33f); tray(48f,0.55f)
+        val stroke = 6f * unit
+        drawLine(p.accent,at(40f,10f),at(40f,39f),stroke,StrokeCap.Round)
+        drawLine(p.accent,at(29f,29f),at(40f,40f),stroke,StrokeCap.Round)
+        drawLine(p.accent,at(40f,40f),at(51f,29f),stroke,StrokeCap.Round)
     }
 }
 
@@ -234,8 +279,6 @@ private fun FileFacts(screen: ScreenState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CategoryBadge(screen.category ?: FileTypes.category(extension), extension)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(analysis.title, style = MaterialTheme.typography.titleSmall, maxLines = 2,
-                    color = Neon.Text)
                 Text(stringResource(R.string.link_source, host), style = MaterialTheme.typography.labelSmall,
                     color = Neon.Secondary)
             }
