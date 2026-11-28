@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -23,15 +23,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Uses the same vector geometry as the launcher, with no bitmap allocation. */
+/** Shared launcher and widget mark, tinted for the current surface. */
 @Composable
 internal fun BrandMark(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        scale(size.width / 108f, size.height / 80f, pivot = Offset.Zero) {
-            drawPath(BrandGeometry.body, BrandGeometry.gradient)
-            drawPath(BrandGeometry.details, BrandGeometry.gradient)
-        }
-    }
+    Icon(
+        painterResource(R.drawable.ic_brand_neon),
+        contentDescription = null,
+        modifier = modifier,
+        tint = Neon.Cyan,
+    )
 }
 
 internal enum class Glyph {

@@ -13,8 +13,8 @@ android {
         applicationId = "com.os73.dosos73"
         minSdk = 29
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.5.1"
+        versionCode = 29
+        versionName = "1.5.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val supportedAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         val selectedAbi = providers.gradleProperty("targetAbi").orNull

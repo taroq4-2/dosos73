@@ -57,6 +57,7 @@ internal object SafeReport {
 }
 
 internal object LibraryPreferences {
+    const val MAX_COLLECTION = 40
     private fun prefs(context: Context) =
         context.getSharedPreferences("library_controls", Context.MODE_PRIVATE)
 
@@ -64,7 +65,19 @@ internal object LibraryPreferences {
         prefs(context).getString("collection:$uri", "").orEmpty()
 
     fun setCollection(context: Context, uri: String, value: String) {
-        prefs(context).edit().putString("collection:$uri", value.trim().take(40)).apply()
+        prefs(context).edit().putString("collection:$uri", value.trim().take(MAX_COLLECTION)).apply()
+    }
+
+    /** One edit keeps a bulk assignment consistent, even when all names are cleared. */
+    fun setCollections(context: Context, uris: List<String>, value: String) {
+        val name = value.trim()
+        require(name.length <= MAX_COLLECTION)
+        val editor = prefs(context).edit()
+        for (uri in uris.distinct()) {
+            if (name.isEmpty()) editor.remove("collection:$uri")
+            else editor.putString("collection:$uri", name)
+        }
+        check(editor.commit())
     }
 
     fun clearUri(context: Context, uri: String) {
@@ -220,6 +233,17 @@ internal fun PrivacyScreen(onHistoryCleared: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var timeline by remember { mutableStateOf(false) }
     var status by remember { mutableIntStateOf(0) }
+    var cleanupBusy by remember { mutableStateOf(false) }
+    var cacheRevision by remember { mutableIntStateOf(0) }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val cacheSize by produceState<Long?>(null, cacheRevision) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.cacheDir.resolve("preview-thumbnails").listFiles().orEmpty()
+                    .filter { it.isFile }.sumOf { it.length() }
+            }.getOrNull()
+        }
+    }
     Page {
         Text(
             stringResource(R.string.privacy_title),
@@ -255,20 +279,22 @@ internal fun PrivacyScreen(onHistoryCleared: () -> Unit) {
         OutlinedButton({ timeline = true }) { Text(stringResource(R.string.timeline_title)) }
         Panel {
             Text(stringResource(R.string.safe_cleanup_hint))
-            OutlinedButton({
+            cacheSize?.let { Text(stringResource(R.string.cleanup_estimate, bytesLabel(it, locale))) }
+            OutlinedButton(onClick = {
+                cleanupBusy = true
                 scope.launch {
-                    withContext(Dispatchers.IO) {
-                        LibraryRepository.clearThumbnailCache()
-                        // Thumbnails only. Transfer/analysis/native/resume folders are never
-                        // touched.
-                        context.cacheDir
-                            .resolve("preview-thumbnails")
-                            .takeIf { it.isDirectory }
-                            ?.deleteRecursively()
-                    }
-                    status = R.string.action_done
+                    try {
+                        withContext(Dispatchers.IO) {
+                            LibraryRepository.clearThumbnailCache()
+                            val previews = context.cacheDir.resolve("preview-thumbnails")
+                            check(!previews.exists() || previews.deleteRecursively())
+                        }
+                        status = R.string.action_done
+                    } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+                    catch (_: Exception) { status = R.string.error_storage }
+                    finally { cleanupBusy = false; cacheRevision++ }
                 }
-            }) {
+            }, enabled = !cleanupBusy) {
                 Text(stringResource(R.string.safe_cleanup))
             }
         }

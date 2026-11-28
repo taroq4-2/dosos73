@@ -65,15 +65,15 @@ class SingleAbiAssemblyTest(unittest.TestCase):
         tampered['lib/x86/libffmpeg.so'] = b'evil'
         self.write(self.bundle, tampered)
         # Bundle hash no longer matches the lock: refused even though x86 is not packaged.
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(['arm64-v8a']), self.bundle, self.lock, self.root / 'x.apk', 'arm64-v8a')
 
     def test_app_built_for_all_abis_cannot_be_packaged_as_single_abi(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(list(ABIS)), self.bundle, self.lock, self.root / 'y.apk', 'arm64-v8a')
 
     def test_unknown_abi_is_rejected(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(['arm64-v8a']), self.bundle, self.lock, self.root / 'z.apk', 'mips')
 
 

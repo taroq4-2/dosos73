@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -26,9 +27,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Reusable building blocks of the vNext design (reference: deep navy cards, teal accents). */
-
-internal val CardShape = RoundedCornerShape(18.dp)
+/** Shared surfaces for files, actions and grouped settings. */
+internal val CardShape = RoundedCornerShape(14.dp)
 
 /**
  * File names like "app-1.3.2-sources.zip" have no spaces, so text layout breaks them mid-word.
@@ -111,9 +111,9 @@ internal fun ListRow(
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconTile(glyph, tint, 42.dp)
+        IconTile(glyph, tint, 36.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = Neon.Text)
             subtitle?.let {
@@ -168,10 +168,13 @@ internal fun ShortcutTile(
  */
 @Composable
 internal fun FitText(text: String, style: TextStyle, color: Color = Color.Unspecified, modifier: Modifier = Modifier) {
-    var scale by remember(text, style) { mutableFloatStateOf(1f) }
-    Text(text, modifier, color = color, style = style.copy(fontSize = style.fontSize * scale), maxLines = 1,
-        softWrap = false, overflow = TextOverflow.Ellipsis,
-        onTextLayout = { if (it.hasVisualOverflow && scale > 0.6f) scale = (scale - 0.1f).coerceAtLeast(0.6f) })
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier) {
+        var scale by remember(text, style, maxWidth, fontScale) { mutableFloatStateOf(1f) }
+        Text(text, color = color, style = style.copy(fontSize = style.fontSize * scale), maxLines = 1,
+            softWrap = false, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow && scale > 0.6f) scale = (scale - 0.1f).coerceAtLeast(0.6f) })
+    }
 }
 
 /** Progress bar with rounded track; null fraction renders indeterminate. */

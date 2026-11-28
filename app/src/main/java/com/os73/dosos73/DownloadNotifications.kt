@@ -101,7 +101,7 @@ internal object DownloadNotifications {
         PendingIntent.getForegroundService(context, requestCode,
             Intent(context, DownloadService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
-    private fun publicVersion(context: Context, channel: String, text: String): Notification =
+    internal fun publicVersion(context: Context, channel: String, text: String): Notification =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(context.getString(R.string.brand_name))

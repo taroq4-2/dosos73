@@ -7,13 +7,13 @@ import org.junit.Test
 
 class AppResourcesTest {
     @Test
-    fun systemSplashUsesTheSameNavyCanvas() {
+    fun systemSplashUsesTheSameDarkCanvas() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 31)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val theme = context.resources.newTheme().apply { applyStyle(R.style.AppTheme, true) }
         val value = android.util.TypedValue()
         assertTrue(theme.resolveAttribute(android.R.attr.windowSplashScreenBackground, value, true))
-        // vNext identity: the splash uses the reference navy, the same token as the app canvas.
+        // The launch window and dark app surface use the same canvas.
         assertEquals(DososPalettes.Dark.background.toArgb(), value.data)
     }
     @Test
@@ -23,6 +23,15 @@ class AppResourcesTest {
         val icon = resources.getDrawable(R.drawable.ic_brand_neon, context.theme)
         val widthDp = icon.intrinsicWidth / resources.displayMetrics.density
         assertEquals(108f, widthDp, 1f)
+    }
+
+    @Test
+    fun launcherProvidesAThemedIconOnAndroid13() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 33)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val icon = context.getDrawable(R.mipmap.ic_launcher)
+        assertTrue(icon is android.graphics.drawable.AdaptiveIconDrawable)
+        assertNotNull((icon as android.graphics.drawable.AdaptiveIconDrawable).monochrome)
     }
 
     @Test

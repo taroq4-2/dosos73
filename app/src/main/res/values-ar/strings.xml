@@ -132,7 +132,7 @@
     <string name="shared_auto_hint">معطّل افتراضيًا. عند تفعيله يتصل التطبيق بمصدر الرابط الوارد من التطبيقات الأخرى فور استلامه. يبقى بدء التنزيل بحاجة إلى تأكيد.</string>
     <string name="playback_time">%1$s من %2$s</string>
     <string name="playback_background">يستمر الصوت عند مغادرة التطبيق، بما فيه صوت الفيديو.</string>
-    <string name="playback_local_required">احفظ الملف في مجلد «التنزيلات» على جهازك لتشغيله هنا دون اتصال.</string>
+    <string name="playback_local_required">اختر نسخة محلية على الجهاز لتشغيلها هنا دون اتصال.</string>
     <string name="preview_unsupported">تعذّرت معاينة الملف هنا. جرّب تطبيقًا خارجيًا.</string>
     <string name="open_external">فتح بتطبيق آخر</string>
     <string name="privacy_title">الخصوصية والبيانات المحلية</string>
@@ -212,7 +212,7 @@
     <string name="quick_pin">إضافة اختصار إلى الشاشة الرئيسية</string>
     <string name="quick_try">تجربة الرابط المنسوخ</string>
     <string name="quick_oem_hint">يعتمد دعم النقر الخلفي على الهاتف والنظام والمنطقة. يجب أن تختار الإجراء بنفسك من إعدادات الهاتف؛ لا يستطيع dosos73 تعيينه تلقائيًا.</string>
-    <string name="quick_step_one">١. فعّل إجراء الرابط المنسوخ أعلاه.</string>
+    <string name="quick_step_one">عند التفعيل يفتح إعداد الهاتف. على أجهزة Galaxy المدعومة، اختر «إجراء النقر الخلفي» داخل RegiStar. إذا فتح Galaxy Store، ثبّت RegiStar ثم ارجع إلى هذه الصفحة.</string>
     <string name="quick_step_two">٢. في أجهزة Galaxy المدعومة: افتح Good Lock ← RegiStar ← إجراء النقر الخلفي ← النقر مرتين. في أجهزة Pixel المدعومة: افتح الإعدادات ← النظام ← الإيماءات ← النقر السريع ← فتح تطبيق. اختر «تنزيل الرابط المنسوخ» إذا ظهر ضمن الخيارات.</string>
     <string name="quick_step_three">٣. انسخ رابط وسائط، وافتح قفل الهاتف، وجرّب الإجراء الذي عيّنته. راجع خيارات التنزيل قبل البدء.</string>
     <string name="quick_pin_hint">يوفر اختصار الشاشة الرئيسية الإجراء نفسه على الهواتف التي لا تدعم النقر الخلفي. يعتمد توفره على مشغّل الشاشة الرئيسية.</string>
@@ -259,5 +259,48 @@
     <string name="home_media_preference">نوع الوسائط المفضّل</string>
     <string name="home_queue_hint">متابعة التقدّم والطابور</string>
     <string name="home_library_hint">فتح الملفات المحفوظة</string>
+
+    <string name="home_paste_analyze">لصق وتحليل</string>
+    <string name="collection_action">المجموعة</string>
+    <string name="collection_hint">حتى %1$d حرفًا. اتركه فارغًا لإزالة التصنيف.</string>
+    <string name="queue_ready">جاهز للبدء</string>
+    <string name="queue_paused">استأنف تنزيلًا متوقفًا مؤقتًا للمتابعة.</string>
+    <string name="queue_scheduled">موعد إعادة المحاولة التالية %1$s.</string>
+    <string name="library_selected_count">عدد الملفات المحددة %1$d</string>
+    <string name="library_select">تحديد ملفات</string>
+    <string name="library_selection_limit">يمكن تحديد حتى 20 ملفًا في المرة الواحدة.</string>
+    <string name="library_saved_filters">المرشحات المحفوظة</string>
+    <string name="library_save_filter">حفظ المرشح الحالي</string>
+    <string name="library_saved_filter_limit">احذف مرشحًا محفوظًا قبل إضافة آخر.</string>
+    <string name="library_no_filtered_files">لا توجد ملفات مطابقة</string>
+    <string name="library_filter_hint">جرّب بحثًا آخر أو امسح المرشحات.</string>
+    <string name="library_clear_filters">مسح المرشحات</string>
+    <string name="cleanup_estimate">مساحة معاينات قابلة للتحرير %1$s</string>
+    <string name="links_and_shortcuts">الروابط والاختصارات</string>
+    <string name="playback_options">التشغيل</string>
+    <string name="playback_bookmarks">تذكّر موضع التشغيل</string>
+    <string name="playback_bookmarks_hint">يحفظ موضع الملفات الطويلة على هذا الجهاز لاستئنافها عند إعادة فتح التطبيق.</string>
+    <string name="playback_bookmarks_clear">مسح مواضع التشغيل</string>
+    <string name="widget_compact_paste">لصق الرابط من الودجت المصغّر</string>
+    <string name="widget_compact_paste_hint">عند الخمول، يؤدي الضغط على الودجت إلى مراجعة الرابط المنسوخ إذا كان التنزيل السريع مفعّلًا.</string>
+    <string name="playback_sleep_timer">مؤقت النوم</string>
+    <string name="playback_sleep_remaining">يتوقف التشغيل بعد %1$d د</string>
+    <string name="playback_sleep_minutes">%1$d دقيقة</string>
+    <string name="playback_sleep_off">إلغاء المؤقت</string>
+    <string name="playback_error_start">تعذّر بدء التشغيل. افتح التطبيق وحاول مجددًا.</string>
+    <string name="playback_error_access">يتعذّر الوصول إلى الملف. تحقّق من توفره وحاول مجددًا.</string>
+    <string name="playback_error_timeout">استغرق تجهيز الملف وقتًا طويلًا. حاول مجددًا.</string>
+    <string name="playback_error_focus">الصوت مستخدم في تطبيق آخر. أوقفه ثم حاول مجددًا.</string>
+    <string name="preset_favorite">تثبيت في الرئيسية</string>
+    <string name="preset_unfavorite">إزالة التثبيت من الرئيسية</string>
+    <string name="preset_home_label">الإعداد المثبّت %1$s</string>
+    <string name="staging_size">مساحة التجهيز المؤقتة المقدّرة %1$s</string>
+    <string name="staging_space_free">المتاح للتجهيز في التخزين الداخلي %1$s</string>
+    <string name="staging_size_unknown">مساحة التجهيز المطلوبة غير معروفة.</string>
+    <string name="destination_space_unknown">المساحة المتاحة في مجلد الحفظ المخصص غير معروفة.</string>
+    <string name="staging_space_low">حرّر مساحة داخلية أو اختر صيغة أصغر قبل البدء.</string>
+    <string name="failure_network_hint">تحقّق من الاتصال وإعدادات الشبكة ثم أعد المحاولة.</string>
+    <string name="failure_storage_hint">حرّر مساحة أو اختر مجلد حفظ قابلًا للكتابة ثم أعد المحاولة.</string>
+    <string name="failure_source_hint">تحقّق من أن الرابط الأصلي ما زال يعمل وحدّثه عند الحاجة.</string>
 </resources>
 

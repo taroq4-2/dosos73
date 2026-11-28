@@ -132,7 +132,7 @@
     <string name="shared_auto_hint">Off by default. When enabled, links sent by other apps contact their source as soon as received. Downloads still require confirmation.</string>
     <string name="playback_time">%1$s of %2$s</string>
     <string name="playback_background">Audio continues when you leave the app, including sound from video.</string>
-    <string name="playback_local_required">Save this file to your device’s Downloads folder to play it offline here.</string>
+    <string name="playback_local_required">Choose a local copy on this device to play it offline here.</string>
     <string name="preview_unsupported">This file cannot be previewed here. Try an external app.</string>
     <string name="open_external">Open in another app</string>
     <string name="privacy_title">Privacy and local data</string>
@@ -212,7 +212,7 @@
     <string name="quick_pin">Add a home screen shortcut</string>
     <string name="quick_try">Try copied link</string>
     <string name="quick_oem_hint">Back-tap support depends on the phone, system and region. You must select the action yourself in the phone settings; dosos73 cannot assign it automatically.</string>
-    <string name="quick_step_one">1. Enable the copied-link action above.</string>
+    <string name="quick_step_one">Turning this on opens setup on your phone. On supported Galaxy devices, select Back-Tap action in RegiStar. If RegiStar is missing, install it from Galaxy Store, then return here.</string>
     <string name="quick_step_two">2. On supported Galaxy phones, open Good Lock → RegiStar → Back-Tap action → Double Tap. On supported Pixel phones, open Settings → System → Gestures → Quick Tap → Open app. Select Download copied link if it is offered.</string>
     <string name="quick_step_three">3. Copy a media link, unlock your phone and try the assigned action. Review the download options before starting.</string>
     <string name="quick_pin_hint">The home screen shortcut provides the same action on phones without back-tap support. Its availability depends on your launcher.</string>
@@ -259,5 +259,48 @@
     <string name="home_media_preference">Preferred media type</string>
     <string name="home_queue_hint">Progress and queue</string>
     <string name="home_library_hint">Open saved files</string>
+
+    <string name="home_paste_analyze">Paste and analyze</string>
+    <string name="collection_action">Collection</string>
+    <string name="collection_hint">Up to %1$d characters. Leave blank to remove the assignment.</string>
+    <string name="queue_ready">Ready to start</string>
+    <string name="queue_paused">Resume a paused download to continue.</string>
+    <string name="queue_scheduled">The next retry is scheduled for %1$s.</string>
+    <string name="library_selected_count">Selected files: %1$d</string>
+    <string name="library_select">Select files</string>
+    <string name="library_selection_limit">Select up to 20 files at a time.</string>
+    <string name="library_saved_filters">Saved filters</string>
+    <string name="library_save_filter">Save current filter</string>
+    <string name="library_saved_filter_limit">Remove a saved filter before adding another.</string>
+    <string name="library_no_filtered_files">No matching files</string>
+    <string name="library_filter_hint">Try another search or clear the filters.</string>
+    <string name="library_clear_filters">Clear filters</string>
+    <string name="cleanup_estimate">Preview cache: %1$s can be cleared</string>
+    <string name="links_and_shortcuts">Links and shortcuts</string>
+    <string name="playback_options">Playback</string>
+    <string name="playback_bookmarks">Remember playback position</string>
+    <string name="playback_bookmarks_hint">Save positions in long files on this device so you can continue after reopening the app.</string>
+    <string name="playback_bookmarks_clear">Clear playback positions</string>
+    <string name="widget_compact_paste">Paste from the compact widget</string>
+    <string name="widget_compact_paste_hint">When idle, tapping the widget reviews the copied link if Quick download is enabled.</string>
+    <string name="playback_sleep_timer">Sleep timer</string>
+    <string name="playback_sleep_remaining">Playback stops in %1$d min</string>
+    <string name="playback_sleep_minutes">%1$d minutes</string>
+    <string name="playback_sleep_off">Cancel timer</string>
+    <string name="playback_error_start">Could not start playback. Open the app and try again.</string>
+    <string name="playback_error_access">This file is unavailable. Check that it is accessible and try again.</string>
+    <string name="playback_error_timeout">Preparing the file took too long. Try again.</string>
+    <string name="playback_error_focus">Another app is using audio. Stop it and try again.</string>
+    <string name="preset_favorite">Pin to Home</string>
+    <string name="preset_unfavorite">Unpin from Home</string>
+    <string name="preset_home_label">Pinned preset: %1$s</string>
+    <string name="staging_size">Estimated temporary space: %1$s</string>
+    <string name="staging_space_free">Available in internal staging: %1$s</string>
+    <string name="staging_size_unknown">Temporary space required is unknown.</string>
+    <string name="destination_space_unknown">Available space in this custom folder is unknown.</string>
+    <string name="staging_space_low">Free some internal space or choose a smaller format before starting.</string>
+    <string name="failure_network_hint">Check your connection and network settings, then retry.</string>
+    <string name="failure_storage_hint">Free space or choose a writable save folder, then retry.</string>
+    <string name="failure_source_hint">Check that the source link still works and update it if needed.</string>
 </resources>
 

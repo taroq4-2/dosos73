@@ -2,6 +2,7 @@ package com.os73.dosos73
 
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
@@ -17,7 +18,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
@@ -176,7 +179,12 @@ private fun PlaybackControls(item: SavedFile, playback: LocalPlaybackState?) {
                 dragged = null
             })
     }
-    if (failed || playback?.phase == PlaybackPhase.ERROR) Text(stringResource(R.string.preview_unsupported))
+    val failure = if (failed) PlaybackFailure.START else playback?.failure
+    if (failure != null) {
+        Text(stringResource(failure.message),
+            Modifier.testTag("playback_error").semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error)
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button({
             failed = false
@@ -189,6 +197,54 @@ private fun PlaybackControls(item: SavedFile, playback: LocalPlaybackState?) {
             Text(stringResource(if (playing) R.string.pause else R.string.playback_play))
         }
         if (active) TextButton(LocalPlayback::stop) { Text(stringResource(R.string.playback_stop)) }
+    }
+    if (playback?.phase in setOf(PlaybackPhase.PLAYING, PlaybackPhase.PAUSED)) {
+        SleepTimerControl(playback?.sleepDeadline)
+    }
+}
+
+@Composable
+private fun SleepTimerControl(deadline: Long?) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var expanded by remember { mutableStateOf(false) }
+    val remainingMinutes by produceState<Int?>(null, lifecycle, deadline) {
+        value = null
+        if (deadline != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val remainingMillis = deadline - SystemClock.elapsedRealtime()
+                if (remainingMillis <= 0) {
+                    value = null
+                    break
+                }
+                value = ((remainingMillis + 59_999) / 60_000).toInt()
+                delay((remainingMillis - 1) % 60_000 + 1)
+            }
+        }
+    }
+    Box {
+        TextButton({ expanded = true }, Modifier.heightIn(min = 48.dp).testTag("playback_sleep_timer")) {
+            Symbol(Glyph.CLOCK, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(remainingMinutes?.let { stringResource(R.string.playback_sleep_remaining, it) }
+                ?: stringResource(R.string.playback_sleep_timer))
+        }
+        DropdownMenu(expanded, { expanded = false }) {
+            for (minutes in listOf(15, 30, 60, 90)) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.playback_sleep_minutes, minutes)) },
+                    onClick = { expanded = false; LocalPlayback.setSleepTimer(minutes) },
+                    modifier = Modifier.testTag("playback_sleep_$minutes"),
+                )
+            }
+            if (deadline != null) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.playback_sleep_off)) },
+                    onClick = { expanded = false; LocalPlayback.setSleepTimer(null) },
+                    modifier = Modifier.testTag("playback_sleep_off"),
+                )
+            }
+        }
     }
 }
 

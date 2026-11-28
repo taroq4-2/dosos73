@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="widget_quick_hint">اضغط «لصق رابط» لمراجعة الرابط المنسوخ.</string>
     <string name="widget_idle">لا يوجد تنزيل نشط</string>
     <string name="widget_active">آخر حالة معروفة: جارٍ التنزيل</string>
     <string name="widget_idle_hint">اضغط «تحميل جديد» للصق رابط.</string>

@@ -22,33 +22,45 @@ def sha(data): return hashlib.sha256(data).hexdigest()
 ABIS = ('armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64')
 
 
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
 def for_abi(name, abi):
     """A runtime member kept in a single-ABI package: that ABI's libraries and the shared assets."""
     return abi is None or not name.startswith('lib/') or name.startswith('lib/' + abi + '/')
 
 
 def assemble(app, bundle, lock, output, abi=None):
-    assert abi is None or abi in ABIS, 'Unsupported ABI'
+    require(abi is None or abi in ABIS, 'Unsupported ABI')
     manifest=json.loads(lock.read_text(encoding='utf-8'))
-    assert sha(bundle.read_bytes()) == manifest['runtime_sha256'], 'Unverified runtime input'
+    require(sha(bundle.read_bytes()) == manifest['runtime_sha256'], 'Unverified runtime input')
     with ZipFile(bundle) as native:
-        assert len(native.namelist()) == len(set(native.namelist())), 'Duplicate runtime entry'
+        require(len(native.namelist()) == len(set(native.namelist())), 'Duplicate runtime entry')
         for name in native.namelist():
-            assert runtime(name) and '\\' not in name and '..' not in PurePosixPath(name).parts
+            require(runtime(name) and '\\' not in name and '..' not in PurePosixPath(name).parts, 'Invalid runtime member path')
         payload={n:native.read(n) for n in native.namelist()}
-    assert {n:sha(data) for n,data in payload.items()} == manifest['members']
+    require({n:sha(data) for n,data in payload.items()} == manifest['members'], 'Runtime members do not match manifest')
     # Only after the complete bundle verified: keep this ABI's members (hashes already proven).
     payload={n:data for n,data in payload.items() if for_abi(n, abi)}
-    assert abi is None or any(n.startswith('lib/' + abi + '/') for n in payload), 'ABI missing from runtime'
+    require(abi is None or any(n.startswith('lib/' + abi + '/') for n in payload), 'ABI missing from runtime')
     with ZipFile(app) as original:
-        assert len(original.namelist()) == len(set(original.namelist())), 'Duplicate app entry'
+        require(len(original.namelist()) == len(set(original.namelist())), 'Duplicate app entry')
         app_runtime={n for n in original.namelist() if runtime(n)}
         expected=app_runtime | {'assets/dosos73/python-common.zip','assets/dosos73/python-common.json'}
-        assert expected == payload.keys(), 'Unexpected Gradle/runtime path layout'
+        require(expected == payload.keys(), 'Unexpected Gradle/runtime path layout')
+        # AAPT may rename this resource. Match the repository payload, not an obfuscated path.
+        engine = (Path(__file__).resolve().parents[1] / 'app/src/main/res/raw/ytdlp').read_bytes()
         with ZipFile(output, 'x', compression=ZIP_DEFLATED, compresslevel=9) as result:
             for entry in original.infolist():
                 if not runtime(entry.filename) and not signature_entry(entry.filename):
-                    result.writestr(copy(entry), original.read(entry))
+                    data = original.read(entry)
+                    # BundledEngine streams this single resource; mmap-only resources remain stored.
+                    if entry.filename.startswith('res/') and data == engine:
+                        result.writestr(copy(entry), data, compress_type=ZIP_DEFLATED, compresslevel=9)
+                    else:
+                        result.writestr(copy(entry), data)
             for name,data in sorted(payload.items()): result.writestr(name,data)
     report={'abi':abi or 'universal','app_sha256':sha(app.read_bytes()),'runtime_sha256':manifest['runtime_sha256'],
             'unsigned_apk_sha256':sha(output.read_bytes()),'payload_sha256':payload_hash(apk_entries(output))}

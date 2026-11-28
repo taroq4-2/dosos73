@@ -3,11 +3,11 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:windowBackground">#0F1523</item>
-        <item name="android:colorBackground">#0F1523</item>
-        <item name="android:colorAccent">#9CBFFF</item>
-        <item name="android:statusBarColor">#0F1523</item>
-        <item name="android:navigationBarColor">#0F1523</item>
+        <item name="android:windowBackground">@color/brand_canvas</item>
+        <item name="android:colorBackground">@color/brand_canvas</item>
+        <item name="android:colorAccent">#A9C1FF</item>
+        <item name="android:statusBarColor">@color/brand_canvas</item>
+        <item name="android:navigationBarColor">@color/brand_canvas</item>
     </style>
     <style name="AppTheme" parent="BaseAppTheme" />
 </resources>

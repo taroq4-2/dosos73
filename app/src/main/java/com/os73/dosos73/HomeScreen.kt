@@ -1,14 +1,12 @@
 package com.os73.dosos73
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,24 +15,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -46,7 +42,6 @@ internal fun HomeScreen(
     onAnalyze: () -> Unit,
     onCancelAnalysis: () -> Unit,
     onPaste: () -> Unit,
-    onSettings: () -> Unit,
     onFiles: () -> Unit,
     onAudio: () -> Unit,
     onFolder: () -> Unit,
@@ -61,121 +56,230 @@ internal fun HomeScreen(
     onDownloads: () -> Unit = {},
     onSupported: () -> Unit = {},
     onTools: () -> Unit = onOffline,
+    currentTransfer: TransferState? = null,
+    latestFile: SavedFile? = null,
+    onToggleTransfer: (() -> Unit)? = null,
+    onOpenLatestFile: ((SavedFile) -> Unit)? = null,
+    pinnedPreset: @Composable () -> Unit = {},
 ) {
-    val palette = LocalPalette.current
+    val config = LocalConfiguration.current
+    val compactHeight = config.screenHeightDp < 440
+    val wide = config.screenWidthDp >= 600 && config.fontScale < 1.6f
     val hasAnalysis = screen.analysis != null
-    val canAnalyze = screen.url.isNotBlank() && !screen.busy
-    val urlLabel = stringResource(R.string.url)
+    val showLinkAction = !hasAnalysis && !screen.busy && screen.candidates.isEmpty()
+    val canAnalyze = showLinkAction && startEnabled && screen.url.isNotBlank()
+    val linkField: @Composable (Modifier) -> Unit = { modifier ->
+        HomeLinkField(screen, onEdit, onAnalyze, canAnalyze, modifier)
+    }
+    val linkAction: @Composable (Modifier) -> Unit = { modifier ->
+        if (screen.url.isBlank())
+            GradientButton(stringResource(R.string.home_paste_analyze), onPaste,
+                modifier.testTag("paste"), startEnabled, Glyph.CLIPBOARD)
+        else
+            GradientButton(stringResource(R.string.analyze_link), onAnalyze,
+                modifier.testTag("analyze"), canAnalyze, Glyph.SEARCH)
+    }
+
     Page {
-        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Brand(compact = true)
-            Surface(shape = RoundedCornerShape(16.dp), color = palette.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, palette.line)) {
-                IconAction(Glyph.SETTINGS, stringResource(R.string.settings), onSettings, Modifier.testTag("settings"))
+        if (compactHeight && wide) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                HomeTitle(Modifier.weight(1f))
+                Brand(compact = true)
             }
-        }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(palette.accentSoft, palette.surface, palette.surface)))
-            .border(1.dp, palette.line, RoundedCornerShape(24.dp))) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.new_download), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text(stringResource(R.string.new_download_hint), style = MaterialTheme.typography.bodyMedium,
-                            color = palette.secondary)
-                    }
-                    if (LocalConfiguration.current.fontScale < 1.6f) TransferIllustration(Modifier.size(74.dp))
-                }
-                if (!hasAnalysis && !screen.busy) MediaPreference(preferred, onVideo, onAudio)
-                OutlinedTextField(
-                    value = screen.url,
-                    onValueChange = onEdit,
-                    modifier = Modifier.fillMaxWidth().testTag("url").semantics { contentDescription = urlLabel },
-                    enabled = !screen.busy,
-                    placeholder = { Text(stringResource(R.string.url_placeholder), color = palette.muted) },
-                    leadingIcon = { Symbol(Glyph.LINK, modifier = Modifier.size(22.dp), color = palette.muted) },
-                    trailingIcon = {
-                        if (screen.url.isNotEmpty() && !screen.busy)
-                            IconAction(Glyph.CLOSE, stringResource(R.string.clear), { onEdit("") })
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (canAnalyze) onAnalyze() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.accent, unfocusedBorderColor = palette.line,
-                        focusedContainerColor = palette.background, unfocusedContainerColor = palette.background,
-                    ),
-                )
-                if (screen.busy) {
-                    ProgressTrack(null)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        screen.stage.label()?.let {
-                            Text(stringResource(it), Modifier.weight(1f).testTag("analysis_stage")
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                                style = MaterialTheme.typography.bodySmall, color = palette.secondary)
-                        } ?: Spacer(Modifier.weight(1f))
-                        TextButton(onCancelAnalysis, Modifier.heightIn(min = 48.dp).testTag("cancel_analysis")) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                    }
-                } else if (!hasAnalysis) {
-                    if (screen.stage == AnalysisStage.CANCELED)
-                        Text(stringResource(R.string.analysis_canceled), style = MaterialTheme.typography.bodySmall,
-                            color = palette.secondary)
-                    if (screen.candidates.isEmpty()) {
-                        if (screen.url.isBlank()) GradientButton(stringResource(R.string.home_paste_link), onPaste,
-                            Modifier.fillMaxWidth().testTag("paste"), startEnabled, Glyph.CLIPBOARD)
-                        else GradientButton(stringResource(R.string.analyze_link), onAnalyze,
-                            Modifier.fillMaxWidth().testTag("analyze"), canAnalyze && startEnabled, Glyph.SEARCH)
-                    }
-                }
-                screen.error?.let {
-                    Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("analysis_error"),
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    screen.retryAfter?.let { seconds ->
-                        val count = seconds.coerceAtMost(86_400).toInt()
-                        Text(pluralStringResource(R.plurals.retry_after, count, count),
-                            style = MaterialTheme.typography.bodySmall, color = palette.secondary)
-                    }
+        } else {
+            if (!compactHeight) Brand(compact = true)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HomeTitle()
+                if (!compactHeight) {
+                    Text(
+                        stringResource(R.string.new_download_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Neon.Secondary,
+                    )
                 }
             }
         }
+        SurfaceCard(padding = if (compactHeight) 12.dp else 16.dp) {
+            if (compactHeight && wide && showLinkAction) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    linkField(Modifier.weight(1f))
+                    linkAction(Modifier)
+                }
+            } else {
+                linkField(Modifier.fillMaxWidth())
+                if (compactHeight && showLinkAction) linkAction(Modifier.fillMaxWidth())
+            }
+
+            if (!hasAnalysis && !screen.busy) MediaPreference(preferred, onVideo, onAudio)
+            if (screen.busy) {
+                ProgressTrack(null)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    screen.stage.label()?.let {
+                        Text(stringResource(it), Modifier.weight(1f).testTag("analysis_stage")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall, color = Neon.Secondary)
+                    } ?: Spacer(Modifier.weight(1f))
+                    TextButton(onCancelAnalysis, Modifier.heightIn(min = 48.dp).testTag("cancel_analysis")) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            } else if (!hasAnalysis && screen.stage == AnalysisStage.CANCELED) {
+                Text(stringResource(R.string.analysis_canceled), style = MaterialTheme.typography.bodySmall,
+                    color = Neon.Secondary)
+            }
+            if (!compactHeight && showLinkAction) linkAction(Modifier.fillMaxWidth())
+
+            screen.error?.let {
+                Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("analysis_error"),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                screen.retryAfter?.let { seconds ->
+                    val count = seconds.coerceAtMost(86_400).toInt()
+                    Text(pluralStringResource(R.plurals.retry_after, count, count),
+                        style = MaterialTheme.typography.bodySmall, color = Neon.Secondary)
+                }
+            }
+        }
+        pinnedPreset()
         if (screen.candidates.isNotEmpty() && !screen.busy) CandidateList(screen.candidates, onCandidate)
         if (hasAnalysis && screen.analysis?.direct == true) FileFacts(screen)
         AnalysisOptions(screen, customFolder, onSelect, onFolder, onDefaultFolder, onPreset)
         if (hasAnalysis) {
+            screen.selected?.let { ReviewSummary(it, screen.analysis?.sizeBytes, customFolder) }
             GradientButton(stringResource(R.string.start_short), onStart,
-                Modifier.fillMaxWidth().testTag("download"), !screen.busy && startEnabled, Glyph.DOWNLOAD)
+                Modifier.fillMaxWidth().testTag("download"), !screen.busy && startEnabled && screen.selected != null,
+                Glyph.DOWNLOAD)
         }
+
         GroupTitle(stringResource(R.string.home_workspace))
+        val current = currentTransfer?.takeIf { it.active }
+        val locale = config.locales[0]
+        val transferStatus = current?.let { state ->
+            listOfNotNull(
+                stringResource(phaseText(state.phase)),
+                state.percent?.let { percentLabel(it, locale) },
+                state.title.takeIf { it.isNotBlank() }?.let(::breakableName),
+            ).joinToString(" · ")
+        }
+        val canToggle = current?.phase == Phase.DOWNLOADING || current?.phase == Phase.PAUSED
+        val transferAction: (@Composable () -> Unit)? = if (canToggle && onToggleTransfer != null) {
+            {
+                val resumable = current?.phase == Phase.PAUSED
+                IconAction(if (resumable) Glyph.PLAY else Glyph.PAUSE,
+                    stringResource(if (resumable) R.string.resume else R.string.pause),
+                    onToggleTransfer, Modifier.testTag("home_transfer_toggle"), color = Neon.Cyan)
+            }
+        } else null
+        val latestFileAction: (@Composable () -> Unit)? = if (latestFile != null && onOpenLatestFile != null) {
+            {
+                IconAction(
+                    Glyph.FILE,
+                    stringResource(R.string.open),
+                    { onOpenLatestFile(latestFile) },
+                    Modifier.testTag("home_open_latest"),
+                    color = Neon.Cyan,
+                )
+            }
+        } else null
         BoxWithConstraints {
-            val stacked = maxWidth < 310.dp || LocalConfiguration.current.fontScale >= 1.6f
-            if (stacked) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WorkspaceCard(Glyph.DOWNLOAD, R.string.downloads, R.string.home_queue_hint, palette.accent,
-                        onDownloads, Modifier.fillMaxWidth().testTag("shortcut_downloads"))
-                    WorkspaceCard(Glyph.FOLDER, R.string.nav_library, R.string.home_library_hint, palette.audio,
-                        onFiles, Modifier.fillMaxWidth().testTag("shortcut_files"))
+            val primary = listOf(
+                WorkspaceLink(Glyph.DOWNLOAD, R.string.downloads, transferStatus ?: stringResource(R.string.home_queue_hint),
+                    "shortcut_downloads", onDownloads, transferAction),
+                WorkspaceLink(Glyph.FOLDER, R.string.nav_library,
+                    latestFile?.name?.let(::breakableName) ?: stringResource(R.string.home_library_hint),
+                    "shortcut_files", onFiles, latestFileAction),
+            )
+            val secondary = listOf(
+                WorkspaceLink(Glyph.LAYERS, R.string.row_tools, stringResource(R.string.row_tools_hint), "tools", onTools),
+                WorkspaceLink(Glyph.LINK, R.string.row_supported, stringResource(R.string.row_supported_hint),
+                    "supported", onSupported),
+            )
+            if (maxWidth >= 560.dp && config.fontScale < 1.6f) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WorkspaceGroup(Modifier.weight(1f), primary)
+                    WorkspaceGroup(Modifier.weight(1f), secondary)
                 }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                WorkspaceCard(Glyph.DOWNLOAD, R.string.downloads, R.string.home_queue_hint, palette.accent,
-                    onDownloads, Modifier.weight(1f).testTag("shortcut_downloads"))
-                WorkspaceCard(Glyph.FOLDER, R.string.nav_library, R.string.home_library_hint, palette.audio,
-                    onFiles, Modifier.weight(1f).testTag("shortcut_files"))
+            } else {
+                WorkspaceGroup(Modifier.fillMaxWidth(), primary + secondary)
             }
         }
-        SurfaceCard(padding = 8.dp) {
-            ListRow(Glyph.LAYERS, stringResource(R.string.row_tools), stringResource(R.string.row_tools_hint),
-                onTools, Modifier.testTag("tools"), tint = palette.audio)
-            HorizontalDivider(Modifier.padding(start = 60.dp), color = palette.line)
-            ListRow(Glyph.LINK, stringResource(R.string.row_supported), stringResource(R.string.row_supported_hint),
-                onSupported, Modifier.testTag("supported"))
-        }
+    }
+}
+
+@Composable
+private fun HomeTitle(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.new_download),
+        modifier = modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun HomeLinkField(
+    screen: ScreenState,
+    onEdit: (String) -> Unit,
+    onAnalyze: () -> Unit,
+    canAnalyze: Boolean,
+    modifier: Modifier,
+) {
+    val palette = LocalPalette.current
+    val urlLabel = stringResource(R.string.url)
+    OutlinedTextField(
+        value = screen.url,
+        onValueChange = onEdit,
+        modifier = modifier.testTag("url").semantics { contentDescription = urlLabel },
+        enabled = !screen.busy,
+        placeholder = { Text(stringResource(R.string.url_placeholder), color = palette.muted) },
+        leadingIcon = { Symbol(Glyph.LINK, modifier = Modifier.size(22.dp), color = palette.muted) },
+        trailingIcon = {
+            if (screen.url.isNotEmpty() && !screen.busy)
+                IconAction(Glyph.CLOSE, stringResource(R.string.clear), { onEdit("") })
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { if (canAnalyze) onAnalyze() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = palette.accent,
+            unfocusedBorderColor = palette.muted,
+            focusedContainerColor = palette.surface,
+            unfocusedContainerColor = palette.surface,
+        ),
+    )
+}
+
+@Composable
+private fun ReviewSummary(choice: Choice, sourceBytes: Long?, customFolder: Boolean) {
+    val locale = LocalConfiguration.current.locales[0]
+    val quality = if (choice.quality == "Original") stringResource(R.string.original) else choice.quality
+    val actualBytes = when {
+        choice.clip != null -> null
+        choice.kind == Kind.FILE -> choice.estimatedBytes ?: sourceBytes
+        else -> choice.estimatedBytes
+    }
+    val size = actualBytes?.let { bytesLabel(it, locale) } ?: stringResource(R.string.unknown_size)
+    val folder = LocalReviewFolder.current?.let(FilingRules::display)?.takeIf { it.isNotBlank() }
+        ?: stringResource(if (customFolder) R.string.custom_folder else R.string.default_folder)
+    Column(Modifier.testTag("home_review_summary"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            listOf(choice.extension.uppercase(), quality, stringResource(R.string.file_size_value, size)).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Neon.Text,
+        )
+        Text(
+            stringResource(R.string.rule_target, folder),
+            style = MaterialTheme.typography.bodySmall,
+            color = Neon.Secondary,
+        )
     }
 }
 
@@ -185,14 +289,14 @@ private fun MediaPreference(preferred: Kind, onVideo: () -> Unit, onAudio: () ->
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.home_media_preference), style = MaterialTheme.typography.labelMedium,
             color = palette.secondary)
-        Row(Modifier.fillMaxWidth().selectableGroup().clip(RoundedCornerShape(16.dp))
-            .background(palette.background).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().selectableGroup().clip(RoundedCornerShape(12.dp))
+            .background(palette.background).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (kind in listOf(Kind.VIDEO, Kind.AUDIO)) {
                 val selected = preferred == kind
                 val video = kind == Kind.VIDEO
                 val color = if (selected) palette.accent else palette.secondary
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .then(if (selected) Modifier.background(palette.raised) else Modifier)
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(9.dp))
+                    .then(if (selected) Modifier.background(palette.accentSoft) else Modifier)
                     .selectable(selected, role = Role.RadioButton, onClick = if (video) onVideo else onAudio)
                     .testTag(if (video) "shortcut_video" else "shortcut_audio").padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -206,43 +310,45 @@ private fun MediaPreference(preferred: Kind, onVideo: () -> Unit, onAudio: () ->
     }
 }
 
-@Composable
-private fun WorkspaceCard(icon: Glyph, title: Int, subtitle: Int, tint: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit, modifier: Modifier) {
-    val palette = LocalPalette.current
-    Column(modifier.clip(CardShape).background(palette.surface).border(1.dp, palette.line, CardShape)
-        .clickable(role = Role.Button, onClick = onClick).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            IconTile(icon, tint, 36.dp)
-            Symbol(Glyph.CHEVRON, modifier = Modifier.size(17.dp), color = palette.muted)
-        }
-        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, color = palette.text)
-        Text(stringResource(subtitle), style = MaterialTheme.typography.bodySmall, color = palette.secondary)
-    }
-}
+private data class WorkspaceLink(
+    val icon: Glyph,
+    @StringRes val title: Int,
+    val subtitle: String,
+    val tag: String,
+    val onClick: () -> Unit,
+    val trailing: (@Composable () -> Unit)? = null,
+)
 
-/** Static transfer mark: layered trays and a downward arrow follow the selected palette. */
 @Composable
-private fun TransferIllustration(modifier: Modifier) {
-    val p = LocalPalette.current
-    Canvas(modifier) {
-        val unit = size.minDimension / 80f
-        fun at(x: Float, y: Float) = Offset(x * unit, y * unit)
-        fun tray(y: Float, alpha: Float) {
-            val shape = Path().apply {
-                moveTo(6*unit,y*unit); lineTo(37*unit,(y-13)*unit); lineTo(74*unit,(y-2)*unit)
-                lineTo(43*unit,(y+12)*unit); close()
+private fun WorkspaceGroup(modifier: Modifier, links: List<WorkspaceLink>) {
+    val palette = LocalPalette.current
+    Surface(
+        modifier = modifier,
+        shape = CardShape,
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.line),
+    ) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            links.forEachIndexed { index, link ->
+                if (index > 0) HorizontalDivider(Modifier.padding(start = 48.dp, end = 8.dp), color = palette.line)
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button, onClick = link.onClick).testTag(link.tag)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Symbol(link.icon, modifier = Modifier.size(22.dp), color = palette.secondary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(link.title), style = MaterialTheme.typography.titleSmall, color = palette.text)
+                        Text(link.subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+                    }
+                    if (link.trailing != null) link.trailing()
+                    else Symbol(Glyph.CHEVRON, modifier = Modifier.size(16.dp), color = palette.muted)
+                }
             }
-            drawPath(shape, Brush.linearGradient(listOf(p.audio.copy(alpha=alpha),p.accent.copy(alpha=alpha))))
-            drawPath(shape,p.accent.copy(alpha=0.65f),style=Stroke(1.2f*unit))
         }
-        tray(64f,0.18f); tray(56f,0.33f); tray(48f,0.55f)
-        val stroke = 6f * unit
-        drawLine(p.accent,at(40f,10f),at(40f,39f),stroke,StrokeCap.Round)
-        drawLine(p.accent,at(29f,29f),at(40f,40f),stroke,StrokeCap.Round)
-        drawLine(p.accent,at(40f,40f),at(51f,29f),stroke,StrokeCap.Round)
     }
 }
 

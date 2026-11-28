@@ -6,8 +6,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Design tokens. Every colour on screen comes from here; screens never hold literal colours.
- * Dark is the reference look (deep navy, layered cards, blue accents); Light keeps the same
- * hierarchy with AA contrast (checked in `DesignContrastTest`).
+ * Neutral surfaces and cobalt actions are shared across the two fixed themes.
+ * Text contrast is verified in `DesignContrastTest`.
  */
 @Immutable
 data class DososPalette(
@@ -62,19 +62,19 @@ data class DososPalette(
 
 internal object DososPalettes {
     val Dark = DososPalette(
-        background = Color(0xFF0F1523), surface = Color(0xFF181F31), raised = Color(0xFF222D43),
-        line = Color(0xFF38455D), accent = Color(0xFF9CBFFF), accentSoft = Color(0xFF293B60),
-        onAccent = Color(0xFF101E36), text = Color(0xFFF2F4FF), secondary = Color(0xFFB6C3D9),
-        muted = Color(0xFFA3B1C8), error = Color(0xFFFF7A8A), success = Color(0xFF4ADE9B),
+        background = Color(0xFF14181F), surface = Color(0xFF1C212A), raised = Color(0xFF282F3A),
+        line = Color(0xFF414A59), accent = Color(0xFFA9C1FF), accentSoft = Color(0xFF303F61),
+        onAccent = Color(0xFF14294D), text = Color(0xFFF1F3F7), secondary = Color(0xFFBFC7D4),
+        muted = Color(0xFFA7B1C1), error = Color(0xFFFF7A8A), success = Color(0xFF4ADE9B),
         warning = Color(0xFFF5B547), video = Color(0xFF3B82F6), audio = Color(0xFFBAA9F7),
         document = Color(0xFFE5484D), app = Color(0xFF3DDC84), archive = Color(0xFFF59E0B),
         image = Color(0xFFEC4899), program = Color(0xFF64748B), dark = true,
     )
     val Light = DososPalette(
-        background = Color(0xFFF3F5FA), surface = Color(0xFFFFFFFF), raised = Color(0xFFE7ECF5),
-        line = Color(0xFFCED7E5), accent = Color(0xFF365EA3), accentSoft = Color(0xFFDEE9FF),
-        onAccent = Color(0xFFFFFFFF), text = Color(0xFF0F1523), secondary = Color(0xFF425572),
-        muted = Color(0xFF536783), error = Color(0xFFB3261E), success = Color(0xFF15803D),
+        background = Color(0xFFF6F7F9), surface = Color(0xFFFFFFFF), raised = Color(0xFFECEFF4),
+        line = Color(0xFFD8DDE5), accent = Color(0xFF2456C7), accentSoft = Color(0xFFE3EBFD),
+        onAccent = Color(0xFFFFFFFF), text = Color(0xFF14181F), secondary = Color(0xFF435064),
+        muted = Color(0xFF526176), error = Color(0xFFB3261E), success = Color(0xFF15803D),
         warning = Color(0xFFB45309), video = Color(0xFF2563EB), audio = Color(0xFF7C3AED),
         document = Color(0xFFD02F36), app = Color(0xFF16A34A), archive = Color(0xFFD97706),
         image = Color(0xFFDB2777), program = Color(0xFF475569), dark = false,
@@ -96,16 +96,7 @@ internal object Neon {
     val Secondary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.secondary
     val Muted: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.muted
     val Line: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.line
-    val Brand: Brush @Composable @ReadOnlyComposable get() = LocalPalette.current.let {
-        Brush.linearGradient(listOf(it.accent, it.accent.copy(alpha = 0.75f).compositeOver(it.video)))
-    }
-    val Radius = RoundedCornerShape(18.dp)
-}
-
-private fun Color.compositeOver(background: Color): Color {
-    val a = alpha
-    return Color(red * a + background.red * (1 - a), green * a + background.green * (1 - a),
-        blue * a + background.blue * (1 - a), 1f)
+    val Radius = RoundedCornerShape(14.dp)
 }
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
@@ -171,7 +162,7 @@ internal fun schemeOf(p: DososPalette): ColorScheme {
     val onError = if (p.dark) Color(0xFF3B0A10) else Color.White
     return if (p.dark) darkColorScheme(
         primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accentSoft, onPrimaryContainer = p.text,
-        secondary = p.audio, onSecondary = Color.White, secondaryContainer = p.raised, onSecondaryContainer = p.text,
+        secondary = p.secondary, onSecondary = p.background, secondaryContainer = p.raised, onSecondaryContainer = p.text,
         tertiary = p.app, onTertiary = Color.Black, tertiaryContainer = p.raised, onTertiaryContainer = p.text,
         background = p.background, onBackground = p.text, surface = p.surface, onSurface = p.text,
         surfaceVariant = p.raised, onSurfaceVariant = p.secondary, surfaceTint = p.accent,
@@ -180,8 +171,8 @@ internal fun schemeOf(p: DososPalette): ColorScheme {
         surfaceContainerHigh = p.raised, surfaceContainerHighest = p.raised,
     ) else lightColorScheme(
         primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accentSoft, onPrimaryContainer = p.text,
-        secondary = p.audio, onSecondary = Color.White, secondaryContainer = p.raised, onSecondaryContainer = p.text,
-        tertiary = p.app, onTertiary = Color.White, tertiaryContainer = p.raised, onTertiaryContainer = p.text,
+        secondary = p.secondary, onSecondary = Color.White, secondaryContainer = p.raised, onSecondaryContainer = p.text,
+        tertiary = p.success, onTertiary = Color.White, tertiaryContainer = p.raised, onTertiaryContainer = p.text,
         background = p.background, onBackground = p.text, surface = p.surface, onSurface = p.text,
         surfaceVariant = p.raised, onSurfaceVariant = p.secondary, surfaceTint = p.accent,
         error = p.error, onError = onError, outline = p.muted, outlineVariant = p.line,
@@ -192,29 +183,29 @@ internal fun schemeOf(p: DososPalette): ColorScheme {
 
 @Composable
 internal fun DososTheme(content: @Composable () -> Unit) {
-    val family = FontFamily(
+    val family = if (LocalConfiguration.current.locales[0].language == "ar") FontFamily(
         Font(R.font.tajawal_regular, FontWeight.Normal),
         Font(R.font.tajawal_medium, FontWeight.Medium),
         Font(R.font.tajawal_bold, FontWeight.Bold),
-    )
+    ) else FontFamily.SansSerif
     val (palette, scheme) = rememberPalette()
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(
             colorScheme = scheme,
             shapes = Shapes(
                 extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
-                medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp),
+                medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(18.dp),
                 extraLarge = RoundedCornerShape(28.dp),
             ),
             typography = Typography(
-                headlineMedium = TextStyle(fontFamily = family, fontSize = 26.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+                headlineMedium = TextStyle(fontFamily = family, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
                 headlineSmall = TextStyle(fontFamily = family, fontSize = 22.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
                 labelLarge = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
                 titleLarge = TextStyle(fontFamily = family, fontSize = 21.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
                 titleMedium = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
                 titleSmall = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
                 bodyLarge = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 24.sp),
-                bodyMedium = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 22.sp),
+                bodyMedium = TextStyle(fontFamily = family, fontSize = 15.sp, lineHeight = 22.sp),
                 bodySmall = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 18.sp),
                 labelSmall = TextStyle(fontFamily = family, fontSize = 11.sp, lineHeight = 17.sp),
                 labelMedium = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),

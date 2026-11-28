@@ -26,6 +26,19 @@ class SurfacesTest {
     private fun View.text(id: Int) = findViewById<TextView>(id).text.toString()
 
     @Test
+    fun shortWidgetKeepsActionsAndHidesUnavailablePercent() {
+        val active = WidgetModel(WidgetState.ACTIVE, "private-name")
+        val view = inflate(WidgetUpdater.full(context, active, Locale.ENGLISH, details = false))
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_file_row).visibility)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_meta_row).visibility)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_percent).visibility)
+        assertEquals(View.VISIBLE, view.findViewById<View>(R.id.widget_progress_row).visibility)
+        assertTrue(view.findViewById<View>(R.id.widget_new).hasOnClickListeners())
+        val compact = inflate(WidgetUpdater.compact(context, active, Locale.ENGLISH))
+        assertEquals(View.GONE, compact.findViewById<View>(R.id.widget_percent).visibility)
+    }
+
+    @Test
     fun activeWidgetShowsRealProgressAndHidesTheName() {
         val model = WidgetModel(WidgetState.ACTIVE, null, FileCategory.APP, 400L * 1024 * 1024, 1000L * 1024 * 1024, 40,
             2L * 1024 * 1024, pending = 1)

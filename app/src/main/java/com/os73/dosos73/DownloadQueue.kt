@@ -85,12 +85,20 @@ internal object DownloadQueue {
         withContext(Dispatchers.IO) {
             lock.withLock {
                 load(context)
-                active?.let { return@withLock it.takeUnless { task -> task.userPaused } }
-                val eligible = mutable.value.filter { !it.userPaused }
-                eligible.filter { it.notBefore <= now }.minByOrNull { it.priority.ordinal }
-                    ?: eligible.minByOrNull { it.notBefore }
+                nextDeferredCandidate(mutable.value, active, now)
             }
         }
+
+    internal fun nextDeferredCandidate(
+        queue: List<DownloadTask>,
+        leased: DownloadTask?,
+        now: Long,
+    ): DownloadTask? {
+        if (leased != null) return leased.takeUnless { it.userPaused }
+        val eligible = queue.filterNot { it.userPaused }
+        return eligible.filter { it.notBefore <= now }.minByOrNull { it.priority.ordinal }
+            ?: eligible.minByOrNull { it.notBefore }
+    }
 
     suspend fun enqueue(context: Context, task: DownloadTask) =
         withContext(Dispatchers.IO) {
