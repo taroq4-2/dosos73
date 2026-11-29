@@ -62,6 +62,7 @@ struct PlayerSheet: View {
                     Text("Off").tag(0)
                     ForEach([5,15,30,60],id:\.self) { n in Text(Duration.seconds(n * 60).formatted(.units(allowed:[.minutes]))).tag(n) }
                 }.onChange(of:minutes) { _, n in Playback.shared.sleep(minutes:n) }
+                NavigationLink("Export clip") { ClipEditor(job:job) }
                 Button("Stop playback") { Playback.shared.stop(); dismiss() }
             }.padding().navigationTitle(job.name).navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }

@@ -17,7 +17,7 @@ for sdk in iphoneos iphonesimulator; do
       export CC="$(xcrun --sdk "$sdk" -f clang)"
       target="$arch-apple-ios17.0"
       if [[ "$sdk" == iphonesimulator ]]; then target+="-simulator"; fi
-      export CFLAGS="-target $target -isysroot $(xcrun --sdk "$sdk" --show-sdk-path) -include strings.h -Os"
+      export CFLAGS="-target $target -isysroot $(xcrun --sdk "$sdk" --show-sdk-path) -include stdlib.h -include string.h -include strings.h -include stdint.h -include stdio.h -include math.h -Os"
       export LDFLAGS="$CFLAGS"
       ./configure --host="${arch/arm64/aarch64}-apple-darwin" --prefix="$dir/install" --disable-shared --enable-static --disable-frontend --disable-decoder --disable-nasm
       make -j"$(sysctl -n hw.ncpu)"

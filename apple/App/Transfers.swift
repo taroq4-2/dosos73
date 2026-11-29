@@ -117,23 +117,28 @@ final class Transfers: NSObject, ObservableObject, URLSessionDownloadDelegate, @
             let job = jobs[i]
             try FileManager.default.createDirectory(at: job.folder, withIntermediateDirectories: true)
             jobs[i].name = Input.filename(response.suggestedFilename ?? job.name)
-            let dest = job.bitrate > 0 ? staged(job) : jobs[i].file
+            let dest = job.bitrate != 0 ? staged(job) : jobs[i].file
             if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
             try FileManager.default.moveItem(at: location, to: dest)
             jobs[i].received = downloadTask.countOfBytesReceived; jobs[i].total = jobs[i].received
-            if job.bitrate > 0 { jobs[i].phase = .converting; save(); updateLive(jobs[i]); convert(jobs[i]) }
+            if job.bitrate != 0 { jobs[i].phase = .converting; save(); updateLive(jobs[i]); convert(jobs[i]) }
             else { finish(key, error: nil) }
         } catch { finish(key, error: error) }
     }
     private func staged(_ j: Job) -> URL { j.folder.appendingPathComponent(".source") }
     private func convert(_ job: Job) {
         let stage = staged(job)
-        let dest = job.folder.appendingPathComponent((job.name as NSString).deletingPathExtension + ".mp3")
-        let temp = job.folder.appendingPathComponent(".encoding")
+        let ext = job.bitrate < 0 ? ".mp4" : ".mp3"
+        let dest = job.folder.appendingPathComponent((job.name as NSString).deletingPathExtension + ext)
+        let temp = job.folder.appendingPathComponent(".encoding" + ext)
         Task {
             do {
                 try? FileManager.default.removeItem(at: temp)
-                try await MP3.convert(stage, to: temp, bitrate: job.bitrate)
+                if job.bitrate < 0 {
+                    try await MediaExport.video(source: stage, output: temp, resolution: -job.bitrate)
+                } else {
+                    try await MP3.convert(stage, to: temp, bitrate: job.bitrate)
+                }
                 if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
                 try FileManager.default.moveItem(at: temp, to: dest)
                 await MainActor.run {
@@ -148,6 +153,18 @@ final class Transfers: NSObject, ObservableObject, URLSessionDownloadDelegate, @
         guard let i = jobs.firstIndex(where: { $0.id == key }) else { return }
         jobs[i].phase = error == nil ? .finished : .failed
         jobs[i].error = error?.localizedDescription
+        if error == nil, UserDefaults.standard.data(forKey: Destination.key) != nil {
+            let file = jobs[i].file
+            DispatchQueue.global(qos: .utility).async {
+                do { try Destination.copy(file) } catch {
+                    DispatchQueue.main.async {
+                        guard let index = self.jobs.firstIndex(where: { $0.id == key }) else { return }
+                        self.jobs[index].error = error.localizedDescription
+                        self.save()
+                    }
+                }
+            }
+        }
         lastUpdate.removeValue(forKey: key)
         if error == nil, UserDefaults.standard.bool(forKey: "notify") {
             let note = UNMutableNotificationContent()

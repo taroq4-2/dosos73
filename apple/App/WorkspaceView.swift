@@ -38,8 +38,8 @@ struct WorkspaceView: View {
             }
         }.tint(accent)
         .sheet(item: $review) { item in
-            ReviewSheet(urls: item.urls, initialRate: defaultRate) { rate in
-                for url in item.urls { transfers.enqueue(url, bitrate: rate) }
+            ReviewSheet(urls: item.urls, initialRate: defaultRate) { rate, urls in
+                for url in urls { transfers.enqueue(url, bitrate: rate) }
                 address = ""; review = nil; router.tab = 1
             }.presentationDetents([.medium, .large])
         }
@@ -164,8 +164,12 @@ struct LinkReview: Identifiable { let id = UUID(); let urls: [URL] }
 struct ReviewSheet: View {
     let urls: [URL]
     @State private var rate: Int
-    let start: (Int) -> Void
-    init(urls: [URL], initialRate: Int, start: @escaping (Int) -> Void) {
+    @State private var choices: [URL] = []
+    @State private var chosen: URL?
+    @State private var loading = true
+    @State private var sourceError: String?
+    let start: (Int, [URL]) -> Void
+    init(urls: [URL], initialRate: Int, start: @escaping (Int, [URL]) -> Void) {
         self.urls = urls; _rate = State(initialValue: initialRate); self.start = start
     }
     var body: some View {
@@ -173,9 +177,19 @@ struct ReviewSheet: View {
             Section("Source") { ForEach(Array(urls.enumerated()), id: \.offset) { _, url in
                 VStack(alignment:.leading) { Text(Input.filename(url.lastPathComponent)); Text(url.host ?? "").font(.caption).foregroundStyle(.secondary) }
             } }
+            if !choices.isEmpty { Picker("File",selection:$chosen) { ForEach(choices,id:\.self) { url in Text(Input.filename(url.lastPathComponent)).tag(Optional(url)) } } }
             Section("Save as") { FormatPicker(rate:$rate) }
-            Button { start(rate) } label: { Label("Start download",systemImage:"arrow.down.to.line").frame(maxWidth:.infinity) }
-        }.navigationTitle("Review link") }
+            if let sourceError { Text(sourceError).foregroundStyle(.red) }
+            Button { start(rate, chosen.map { [$0] } ?? urls) } label: { Label("Start download",systemImage:"arrow.down.to.line").frame(maxWidth:.infinity) }.disabled(loading || sourceError != nil)
+        }.navigationTitle("Review link").task {
+            defer { loading = false }
+            guard urls.count == 1, let url = urls.first else { return }
+            do {
+                let options = try await Sources.choices(url)
+                guard let first = options.first else { throw URLError(.resourceUnavailable) }
+                if options != [url] { choices = options; chosen = first }
+            } catch { sourceError = error.localizedDescription }
+        } }
     }
 }
 struct FormatPicker: View {
@@ -183,6 +197,8 @@ struct FormatPicker: View {
     var body: some View {
         Picker("Format", selection:$rate) {
             Text("Original quality").tag(0)
+            Text(verbatim:"MP4 · 720p").tag(-720)
+            Text(verbatim:"MP4 · 1080p").tag(-1080)
             ForEach([128,192,256,320],id:\.self) { n in Text(verbatim:"MP3 · \(n) kbps").tag(n) }
         }
     }
