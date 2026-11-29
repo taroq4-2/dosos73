@@ -2,14 +2,14 @@
 
 **Video, MP3 and file downloads for Android, in Arabic and English.**
 
-[Download the signed APK](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/dosos73.apk) · [Official site](https://taroq4-2.github.io/dosos73/en.html) · [العربية](README-ar.md) · [Release notes](docs/RELEASE_1_5_5.md)
+[Download the signed APK](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/dosos73.apk) · [Official site](https://taroq4-2.github.io/dosos73/en.html) · [العربية](README-ar.md) · [Release notes](docs/RELEASE_1_5_6.md)
 
-**Version 1.5.5 · 58.66 MB · Android 10 and later · One APK for ARM64, ARM32, x86 and x86_64**
+**Version 1.5.6 · 58.66 MB · Android 10 and later · One APK for ARM64, ARM32, x86 and x86_64**
 
 <p align="center">
-  <img src="docs/assets/v1.5.5/home-en.webp" alt="dosos73 home screen in English" width="29%">
-  <img src="docs/assets/v1.5.5/home-ar.webp" alt="dosos73 home screen in Arabic" width="29%">
-  <img src="docs/assets/v1.5.5/files-ar.webp" alt="Downloaded files in the Arabic library" width="29%">
+  <img src="docs/assets/v1.5.6/home-en.webp" alt="dosos73 home screen in English" width="29%">
+  <img src="docs/assets/v1.5.6/home-ar.webp" alt="dosos73 home screen in Arabic" width="29%">
+  <img src="docs/assets/v1.5.6/files-ar.webp" alt="Downloaded files in the Arabic library" width="29%">
 </p>
 
 ## From link to file
@@ -24,9 +24,9 @@
 
 Open the APK on Android. If Android prompts you, allow installation from your browser or file manager. Updates signed with the same key preserve your app data and files.
 
-[Release assets](https://github.com/taroq4-2/dosos73/releases/tag/v1.5.5) · [SHA-256](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/SHA256SUMS.txt) · [CycloneDX SBOM](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/SBOM.cdx.json) · [Native sources](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/dosos73-native-sources.zip)
+[Release assets](https://github.com/taroq4-2/dosos73/releases/tag/v1.5.6) · [SHA-256](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/SHA256SUMS.txt) · [CycloneDX SBOM](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/SBOM.cdx.json) · [Native sources](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/dosos73-native-sources.zip)
 
-The signed build passed download and file checks on Android 10–16, including Android 12L and strict 16 KiB on Android 16. It was also upgraded and exercised on a Galaxy S23 Ultra. [Verification and changes](docs/RELEASE_1_5_5.md)
+The signed build passed download and file checks on Android 10–16, including Android 12L and strict 16 KiB on Android 16. It was also upgraded and exercised on a Galaxy S23 Ultra. [Verification and changes](docs/RELEASE_1_5_6.md)
 
 ## Build and contribute
 

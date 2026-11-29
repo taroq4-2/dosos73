@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -173,9 +174,10 @@ class MediaToolsFlowTest {
     private fun openHome(analysis: Analysis) {
         installAnalysis(analysis)
         compose.onNodeWithTag("nav_home").performClick()
-        compose.onNodeWithTag("url").performTextClearance()
-        compose.onNodeWithTag("url").performTextInput(analysis.url)
-        compose.onNodeWithTag("analyze").performClick()
+        compose.onNodeWithTag("url").performTextReplacement(analysis.url)
+        compose.waitUntil(10000) { model.state.value.url == analysis.url }
+        compose.onNodeWithTag("analyze").assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         awaitAnalysis(analysis, quick = false)
     }
 
@@ -198,7 +200,14 @@ class MediaToolsFlowTest {
     }
 
     private fun awaitAnalysis(analysis: Analysis, quick: Boolean) {
-        compose.waitUntil(10000) { !model.state.value.busy && model.state.value.analysis == analysis && model.state.value.quick == quick }
+        compose.waitUntil(10000) {
+            val state = model.state.value
+            !state.busy && (state.analysis == analysis || state.error != null)
+        }
+        val state = model.state.value
+        assertNull("The fixture analysis failed", state.error)
+        assertEquals(analysis, state.analysis)
+        assertEquals(quick, state.quick)
     }
 
     private fun startAndAwaitDuplicate(quick: Boolean) {

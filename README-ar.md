@@ -4,14 +4,14 @@
 
 **تنزيل الفيديو والصوت بصيغة MP3 والملفات لأندرويد، بالعربية والإنجليزية.**
 
-[تنزيل APK الموقّع](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/dosos73.apk) · [الموقع الرسمي](https://taroq4-2.github.io/dosos73/) · [English](README.md) · [ملاحظات الإصدار](docs/RELEASE_1_5_5.md)
+[تنزيل APK الموقّع](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/dosos73.apk) · [الموقع الرسمي](https://taroq4-2.github.io/dosos73/) · [English](README.md) · [ملاحظات الإصدار](docs/RELEASE_1_5_6.md)
 
-**الإصدار 1.5.5 · 58.66 ميغابايت · Android 10 فأحدث · حزمة واحدة لمعمارية ARM64 وARM32 وx86 وx86_64**
+**الإصدار 1.5.6 · 58.66 ميغابايت · Android 10 فأحدث · حزمة واحدة لمعمارية ARM64 وARM32 وx86 وx86_64**
 
 <p align="center">
-  <img src="docs/assets/v1.5.5/home-ar.webp" alt="الشاشة الرئيسية بالعربية" width="29%">
-  <img src="docs/assets/v1.5.5/files-ar.webp" alt="مكتبة الملفات المحفوظة" width="29%">
-  <img src="docs/assets/v1.5.5/home-en.webp" alt="الشاشة الرئيسية بالإنجليزية" width="29%">
+  <img src="docs/assets/v1.5.6/home-ar.webp" alt="الشاشة الرئيسية بالعربية" width="29%">
+  <img src="docs/assets/v1.5.6/files-ar.webp" alt="مكتبة الملفات المحفوظة" width="29%">
+  <img src="docs/assets/v1.5.6/home-en.webp" alt="الشاشة الرئيسية بالإنجليزية" width="29%">
 </p>
 
 ## من الرابط إلى الملف
@@ -26,9 +26,9 @@
 
 افتح ملف APK على Android. إذا طلب النظام إذن التثبيت، امنحه للمتصفح أو مدير الملفات المستخدم. تُحفظ بياناتك وملفاتك عند الترقية من نسخة موقّعة بالمفتاح نفسه.
 
-[ملفات الإصدار](https://github.com/taroq4-2/dosos73/releases/tag/v1.5.5) · [بصمات SHA-256](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/SHA256SUMS.txt) · [قائمة المكوّنات SBOM](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/SBOM.cdx.json) · [مصادر المحرك الأصلي](https://github.com/taroq4-2/dosos73/releases/download/v1.5.5/dosos73-native-sources.zip)
+[ملفات الإصدار](https://github.com/taroq4-2/dosos73/releases/tag/v1.5.6) · [بصمات SHA-256](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/SHA256SUMS.txt) · [قائمة المكوّنات SBOM](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/SBOM.cdx.json) · [مصادر المحرك الأصلي](https://github.com/taroq4-2/dosos73/releases/download/v1.5.6/dosos73-native-sources.zip)
 
-نجحت اختبارات الحزمة على Android 10–16، بما فيها 12L ووضع صفحات 16 KiB الصارم على Android 16. نجحت أيضًا الترقية والتجربة على Galaxy S23 Ultra. [تقرير التحقق والتغييرات](docs/RELEASE_1_5_5.md)
+نجحت اختبارات الحزمة على Android 10–16، بما فيها 12L ووضع صفحات 16 KiB الصارم على Android 16. نجحت أيضًا الترقية والتجربة على Galaxy S23 Ultra. [تقرير التحقق والتغييرات](docs/RELEASE_1_5_6.md)
 
 ## البناء والمساهمة
 

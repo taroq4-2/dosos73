@@ -164,7 +164,14 @@ class OfflineAudioTest {
                 File(staging,"media.ar.srt").writeText("1\n00:00:00,000 --> 00:00:02,000\nمرحبا\n")
                 file
             }, { false }, { published = it.uri })
-            assertEquals(Phase.COMPLETE,processor.run(task,""))
+            var failure: PipelineException? = null
+            TransferProcessor.failureObserverForTests = { failure = it }
+            val phase = try {
+                processor.run(task, "")
+            } finally {
+                TransferProcessor.failureObserverForTests = null
+            }
+            assertEquals(failure?.let { "${it.message}: ${it.cause?.message}" }.orEmpty(), Phase.COMPLETE, phase)
             val uri = requireNotNull(published)
             val caption = requireNotNull(Captions.uri(context,uri))
             try {
