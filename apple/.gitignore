@@ -1,0 +1,6 @@
+Build/
+*.xcodeproj/
+*.xcarchive/
+*.ipa
+DerivedData/
+

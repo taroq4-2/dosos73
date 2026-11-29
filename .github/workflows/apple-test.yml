@@ -1,0 +1,37 @@
+name: Apple simulator tests
+on:
+  push:
+    branches: [feature/apple-testflight]
+    paths: ['apple/**', '.github/workflows/apple-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: apple-sim-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare native codec and Xcode project
+        working-directory: apple
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          bash prepare.sh
+      - name: Build and test
+        working-directory: apple
+        run: bash test.sh "${{ matrix.device }}"
+      - name: Save test results and real simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Apple-${{ matrix.device }}
+          path: |
+            apple/Build/*.xcresult
+            apple/Build/screenshots/*.png
+
