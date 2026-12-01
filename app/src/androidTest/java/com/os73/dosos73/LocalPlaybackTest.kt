@@ -1,8 +1,11 @@
 package com.os73.dosos73
 
 import android.content.ContentValues
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.content.ContentUris
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -99,6 +102,79 @@ class LocalPlaybackTest {
         } finally {
             instrumentation.runOnMainSync { LocalPlayback.stop() }
             LocalPlaybackService.pauseTimeoutMillisForTests = null
+            resolver.delete(uri, null, null)
+        }
+    }
+
+    @Test fun bookmarksAreOptInBoundedPrivateAndClearable() {
+        val testPrefs = "playback-test-${UUID.randomUUID()}"
+        val isolated = object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                baseContext.getSharedPreferences(testPrefs, mode)
+        }
+        val files = (1..25).map { index ->
+            SavedFile("content://media/external_primary/downloads/$index", "private-$index.wav",
+                "audio/wav", 48_000L, 9L)
+        }
+        val first = files.first()
+        val last = files.last()
+        try {
+            assertFalse(PlaybackPreferences.enabled(isolated))
+            PlaybackPreferences.save(isolated, first, 90_000, 10_000)
+            assertEquals(0, PlaybackPreferences.position(isolated, first))
+            PlaybackPreferences.setEnabled(isolated, true)
+            assertEquals(0, PlaybackPreferences.position(isolated, first))
+            for (file in files) PlaybackPreferences.save(isolated, file, 90_000, 25_000)
+            assertEquals(0, PlaybackPreferences.position(isolated, first))
+            assertEquals(25_000, PlaybackPreferences.position(isolated, last))
+            assertEquals(0, PlaybackPreferences.position(isolated, last.copy(date = 10L)))
+            val stored = isolated.getSharedPreferences(testPrefs, 0).all.values.filterIsInstance<String>().single()
+            assertFalse(stored.contains(last.uri))
+            assertFalse(stored.contains(last.name))
+            PlaybackPreferences.clear(isolated)
+            assertEquals(0, PlaybackPreferences.position(isolated, last))
+            PlaybackPreferences.save(isolated, last, 90_000, 30_000)
+            PlaybackPreferences.setEnabled(isolated, false)
+            PlaybackPreferences.setEnabled(isolated, true)
+            assertEquals(0, PlaybackPreferences.position(isolated, last))
+        } finally {
+            context.deleteSharedPreferences(testPrefs)
+            PlaybackPreferences.changes(context)
+        }
+    }
+
+    @Test fun sleepTimerCanBeCancelledAndExpirationReleasesThePlayer() {
+        val resolver = context.contentResolver
+        val name = "sleep-timer-${UUID.randomUUID()}.wav"
+        val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }))
+        try {
+            checkNotNull(resolver.openOutputStream(uri)).use { it.write(wave()) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity {
+                    assertTrue(LocalPlayback.start(it, SavedFile(uri.toString(), name, "audio/wav", 0, 0)))
+                }
+                await { LocalPlayback.state.value?.phase == PlaybackPhase.PLAYING }
+                instrumentation.runOnMainSync {
+                    LocalPlayback.setSleepTimer(15)
+                    val deadline = checkNotNull(LocalPlayback.state.value?.sleepDeadline)
+                    assertTrue(deadline - SystemClock.elapsedRealtime() in 890_000L..900_000L)
+                    LocalPlayback.setSleepTimer(null)
+                    assertNull(LocalPlayback.state.value?.sleepDeadline)
+                    assertEquals(PlaybackPhase.PLAYING, LocalPlayback.state.value?.phase)
+                    LocalPlaybackService.sleepTimeoutMillisForTests = 300
+                    LocalPlayback.setSleepTimer(15)
+                }
+                await { LocalPlayback.state.value?.phase == PlaybackPhase.SUSPENDED && !LocalPlayback.hasService() }
+                assertNull(LocalPlayback.state.value?.sleepDeadline)
+            }
+        } finally {
+            instrumentation.runOnMainSync { LocalPlayback.stop() }
+            LocalPlaybackService.sleepTimeoutMillisForTests = null
             resolver.delete(uri, null, null)
         }
     }

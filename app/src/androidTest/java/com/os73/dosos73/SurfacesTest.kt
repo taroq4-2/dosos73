@@ -26,6 +26,19 @@ class SurfacesTest {
     private fun View.text(id: Int) = findViewById<TextView>(id).text.toString()
 
     @Test
+    fun shortWidgetKeepsActionsAndHidesUnavailablePercent() {
+        val active = WidgetModel(WidgetState.ACTIVE, "private-name")
+        val view = inflate(WidgetUpdater.full(context, active, Locale.ENGLISH, details = false))
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_file_row).visibility)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_meta_row).visibility)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_percent).visibility)
+        assertEquals(View.VISIBLE, view.findViewById<View>(R.id.widget_progress_row).visibility)
+        assertTrue(view.findViewById<View>(R.id.widget_new).hasOnClickListeners())
+        val compact = inflate(WidgetUpdater.compact(context, active, Locale.ENGLISH))
+        assertEquals(View.GONE, compact.findViewById<View>(R.id.widget_percent).visibility)
+    }
+
+    @Test
     fun activeWidgetShowsRealProgressAndHidesTheName() {
         val model = WidgetModel(WidgetState.ACTIVE, null, FileCategory.APP, 400L * 1024 * 1024, 1000L * 1024 * 1024, 40,
             2L * 1024 * 1024, pending = 1)
@@ -66,13 +79,22 @@ class SurfacesTest {
         DownloadNotifications.createChannels(context)
         val state = TransferState(Phase.DOWNLOADING, "private-name.apk", 5L * 1024 * 1024, 10L * 1024 * 1024, 0.5f,
             1024L * 1024)
-        val n = DownloadNotifications.progress(context, state)
+        val n = DownloadNotifications.progress(context, state, task = null)
         assertEquals(DownloadNotifications.CHANNEL_PROGRESS, n.channelId)
         assertEquals("private-name.apk", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         val text = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
         assertTrue(text, text.contains("/") && text.contains("•"))
         assertEquals(50, n.extras.getInt(Notification.EXTRA_PROGRESS))
-        assertEquals(2, n.actions.size) // Pause + Cancel
+        assertEquals(2, n.actions.size) // No active direct transfer owns this notification.
+        val choice = Choice("direct", Kind.FILE, "apk", "Original")
+        val task = DownloadTask(Analysis("https://example.com/file.apk", state.title, listOf(choice), true), choice, null)
+        val direct = DownloadNotifications.progress(context, state, task)
+        assertEquals(3, direct.actions.size)
+        assertEquals(DososLocale.wrap(context).getString(R.string.quiet_enable), direct.actions[1].title)
+        QuietTransfer.toggle(task.id)
+        assertEquals(DososLocale.wrap(context).getString(R.string.quiet_off),
+            DownloadNotifications.progress(context, state, task).actions[1].title)
+        QuietTransfer.toggle(task.id)
         if (android.os.Build.VERSION.SDK_INT >= 31) assertTrue(n.actions.all { it.actionIntent.isImmutable })
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, n.visibility)
         val public = n.publicVersion!!

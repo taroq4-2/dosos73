@@ -65,11 +65,11 @@ class SingleAbiAssemblyTest(unittest.TestCase):
         tampered['lib/x86/libffmpeg.so'] = b'evil'
         self.write(self.bundle, tampered)
         # Bundle hash no longer matches the lock: refused even though x86 is not packaged.
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(['arm64-v8a']), self.bundle, self.lock, self.root / 'x.apk', 'arm64-v8a')
 
     def test_app_built_for_all_abis_cannot_be_packaged_as_single_abi(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(list(ABIS)), self.bundle, self.lock, self.root / 'y.apk', 'arm64-v8a')
 
     def test_three_abi_package_leaves_out_only_x86(self):
@@ -84,16 +84,16 @@ class SingleAbiAssemblyTest(unittest.TestCase):
 
     def test_app_and_package_abis_must_match(self):
         # The app still carries x86 libraries: refused rather than shipping a mixed layout.
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(list(ABIS)), self.bundle, self.lock, self.root / 'm.apk',
                      ['armeabi-v7a', 'arm64-v8a', 'x86_64'])
 
     def test_duplicate_abi_is_rejected(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(['arm64-v8a']), self.bundle, self.lock, self.root / 'd.apk', ['arm64-v8a', 'arm64-v8a'])
 
     def test_unknown_abi_is_rejected(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             assemble(self.app(['arm64-v8a']), self.bundle, self.lock, self.root / 'z.apk', 'mips')
 
 

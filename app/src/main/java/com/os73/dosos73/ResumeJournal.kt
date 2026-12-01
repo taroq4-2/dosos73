@@ -42,7 +42,8 @@ internal class ResumeJournal(destination: File) {
         runCatching {
                 require(file.length() in 1..4096)
                 DataInputStream(file.inputStream().buffered()).use {
-                    require(it.readInt() == 1)
+                    // Version 1 discarded arbitrary queries from target identity; restart its partials safely.
+                    require(it.readInt() == 2)
                     val checkpoint =
                         ResumeCheckpoint(
                             it.readUTF(),
@@ -64,7 +65,7 @@ internal class ResumeJournal(destination: File) {
     fun write(checkpoint: ResumeCheckpoint) {
         FileOutputStream(pending).use { stream ->
             val data = DataOutputStream(stream)
-            data.writeInt(1)
+            data.writeInt(2)
             data.writeUTF(checkpoint.sourceHash)
             data.writeUTF(checkpoint.targetHash)
             data.writeUTF(checkpoint.etag)

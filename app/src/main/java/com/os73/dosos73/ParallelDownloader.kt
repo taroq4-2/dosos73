@@ -17,6 +17,7 @@ import okhttp3.Response
 internal class ParallelDownloader(
     private val client: OkHttpClient,
     private val minimumBytes: Long = 4L * 1024 * 1024,
+    private val pace: suspend (Int) -> Unit = {},
 ) {
     private val cancelled = AtomicBoolean(false)
     private val workers = arrayOf(DirectDownloader(client), DirectDownloader(client))
@@ -119,6 +120,7 @@ internal class ParallelDownloader(
                                             if (n == -1) break
                                             if (n > expected - count)
                                                 throw IOException("Parallel range overflow")
+                                            pace(n)
                                             output.write(buffer, 0, n)
                                             count += n
                                             synchronized(monitor) {

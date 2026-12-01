@@ -38,6 +38,8 @@ enum class FailureCode {
     WEB_PAGE_NOT_FILE,
     /** HTTP 410 or an expired signed link. */
     LINK_EXPIRED,
+    SOURCE_CHANGED,
+    INVALID_RESUME_RANGE,
     /** A recognised source page that has no downloadable file for this request. */
     SOURCE_NO_FILE,
 }
@@ -71,6 +73,9 @@ object FailureClassifier {
                 "enospc" in message || "no space left on device" in message ->
                     FailureCode.STORAGE_FULL
                 error is SecurityException -> FailureCode.STORAGE_PERMISSION_DENIED
+                message == "changed representation" -> FailureCode.SOURCE_CHANGED
+                message in setOf("invalid content range", "invalid range length") -> FailureCode.INVALID_RESUME_RANGE
+                "http 410" in message -> FailureCode.LINK_EXPIRED
                 requiresAuthentication(message) -> FailureCode.AUTHENTICATION_REQUIRED
                 error is javax.net.ssl.SSLException ||
                     "[ssl]" in message ||
@@ -129,6 +134,8 @@ fun PipelineException.messageResource(): Int =
         FailureCode.EXTRACTION_FAILED -> R.string.error_analyze
         FailureCode.FILE_TYPE_MISMATCH -> R.string.error_type_mismatch
         FailureCode.WEB_PAGE_NOT_FILE -> R.string.error_web_page
+        FailureCode.SOURCE_CHANGED -> R.string.source_changed
+        FailureCode.INVALID_RESUME_RANGE -> R.string.resume_range_error
         FailureCode.LINK_EXPIRED -> R.string.error_link_expired
         FailureCode.SOURCE_NO_FILE -> R.string.error_source_no_file
         else -> R.string.error_download

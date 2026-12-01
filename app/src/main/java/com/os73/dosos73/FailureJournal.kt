@@ -14,6 +14,7 @@ internal data class FailedDownload(
     val task: DownloadTask,
     val code: FailureCode?,
     val cancelled: Boolean,
+    val stage: Stage? = null,
 )
 
 /** Retains retryable failures; cleanup only touches unowned private partials, never saved outputs. */
@@ -39,6 +40,7 @@ internal object FailureJournal {
                         runCatching { FailureCode.valueOf(json.getString("code")) }
                             .getOrDefault(FailureCode.DOWNLOAD_FAILED),
                     json.getBoolean("cancelled"),
+                    Stage.entries.firstOrNull { stage -> stage.name == json.optString("stage") },
                 )
             }
         loaded = true
@@ -51,7 +53,7 @@ internal object FailureJournal {
                 JSONObject()
                     .put("task", DownloadQueue.encodeTask(it.task))
                     .put("code", it.code?.name)
-                    .put("cancelled", it.cancelled)
+                    .put("cancelled", it.cancelled).put("stage", it.stage?.name)
             )
         }
         file(context).write(array.toString())

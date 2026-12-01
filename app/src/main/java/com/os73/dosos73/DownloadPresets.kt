@@ -1,6 +1,8 @@
 package com.os73.dosos73
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.Locale
 import java.util.UUID
 import org.json.JSONArray
@@ -28,6 +30,20 @@ internal data class DownloadPreset(
 /** Small, versioned encrypted preferences. Mutations preserve unreadable/unknown records. */
 internal class DownloadPresets(context: Context) {
     private val journal = PrivateJournal(context, FILE_NAME, MAX_BYTES)
+    private val preferences = context.getSharedPreferences("preset_preferences", Context.MODE_PRIVATE)
+
+    fun favorite(): DownloadPreset? = synchronized(lock) {
+        val id = preferences.getString("favorite", null) ?: return@synchronized null
+        read().firstOrNull { it.id == id }
+    }
+
+    fun setFavorite(id: String?) = synchronized(lock) {
+        if (id != null) require(read().any { it.id == id })
+        check(preferences.edit().apply {
+            if (id == null) remove("favorite") else putString("favorite", id)
+        }.commit())
+        changes.update { it + 1 }
+    }
 
     fun read(): List<DownloadPreset> = synchronized(lock) {
         journal.readOrNull()?.let(::decode) ?: emptyList()
@@ -44,16 +60,20 @@ internal class DownloadPresets(context: Context) {
             rows.add(preset)
         }
         journal.write(encode(rows))
+        changes.update { it + 1 }
         rows.toList()
     }
 
     fun delete(id: String): List<DownloadPreset> = synchronized(lock) {
         val rows = read().filterNot { it.id == id }
         journal.write(encode(rows))
+        if (preferences.getString("favorite", null) == id) preferences.edit().remove("favorite").apply()
+        changes.update { it + 1 }
         rows
     }
 
     companion object {
+        val changes = MutableStateFlow(0)
         internal const val FILE_NAME = "download-presets.json"
         internal const val MAX_BYTES = 64 * 1024
         internal const val MAX_PRESETS = 20

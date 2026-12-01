@@ -10,7 +10,7 @@
     <string name="error_web_page">The link opened a web page, not a file. Open the page in a browser and copy the direct download link.</string>
     <string name="error_link_expired">This download link has expired (HTTP 410). Get a fresh link from the source.</string>
     <string name="error_source_no_file">This page has no downloadable file for this request.</string>
-    <string name="link_verified">Content verified (%1$s)</string>
+    <string name="link_verified">File header matches %1$s</string>
     <string name="link_unverified">Type taken from the server; checked again after download</string>
     <string name="link_source">Source: %1$s</string>
     <string name="candidates_title">Choose a file from this release</string>

@@ -50,7 +50,7 @@ internal fun Brand(compact: Boolean = false) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                BrandMark(Modifier.size(40.dp, 28.dp))
+                BrandMark(Modifier.size(40.dp))
                 Wordmark(25)
             }
         else
@@ -58,7 +58,7 @@ internal fun Brand(compact: Boolean = false) {
                 Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BrandMark(Modifier.size(92.dp, 68.dp))
+                BrandMark(Modifier.size(84.dp))
                 Spacer(Modifier.height(7.dp))
                 Wordmark(36)
                 Spacer(Modifier.height(6.dp))
@@ -74,16 +74,17 @@ internal fun Brand(compact: Boolean = false) {
 
 @Composable
 private fun Wordmark(size: Int) {
-    // Brand artwork has a fixed visual size; accessible app text elsewhere still scales normally.
     val markSize = (size / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp
-    Row(Modifier.clearAndSetSemantics { contentDescription = "dosos73" }) {
-        Text("dosos", modifier = Modifier.alignByBaseline(), color = Neon.Text,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-            fontSize = markSize, lineHeight = markSize * 1.2f, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp)
-        Text("73", modifier = Modifier.alignByBaseline(),
-            style = TextStyle(brush = Neon.Brand, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-                fontSize = markSize, lineHeight = markSize * 1.2f, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp))
-    }
+    Text(
+        "dosos73",
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "dosos73" },
+        color = Neon.Text,
+        fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+        fontSize = markSize,
+        lineHeight = markSize * 1.2f,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.65).sp,
+    )
 }
 
 @Composable
@@ -107,13 +108,12 @@ internal fun GradientButton(
     enabled: Boolean = true,
     icon: Glyph? = null,
 ) {
-    // Primary action: solid interactive teal (reference design), dark text for contrast.
     val palette = LocalPalette.current
     Button(
         onClick,
         modifier.heightIn(min = 54.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = palette.accent,
@@ -185,7 +185,7 @@ internal fun ToolTile(
         modifier
             .heightIn(min = 115.dp)
             .clip(Neon.Radius)
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.23f), Neon.Surface)))
+            .background(Neon.Surface)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -226,7 +226,7 @@ internal fun ChoiceMenu(label: String, value: String, items: @Composable (() -> 
                 Text(label, style = MaterialTheme.typography.labelSmall, color = Neon.Secondary)
                 Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(stringResource(R.string.dropdown_indicator), color = Neon.Secondary)
+            Symbol(Glyph.EXPAND, modifier = Modifier.size(18.dp), color = Neon.Secondary)
         }
         DropdownMenu(expanded, { expanded = false }) { items { expanded = false } }
     }
@@ -383,13 +383,14 @@ internal fun NeonChip(
     )
 }
 
+internal val LocalReviewFolder = staticCompositionLocalOf<android.net.Uri?> { null }
+
 @Composable
 internal fun AnalysisOptions(screen: ScreenState, customFolder: Boolean, onSelect: (Choice) -> Unit,
     onFolder: () -> Unit, onDefaultFolder: () -> Unit,
     onPreset: (Choice, String?) -> Unit = { _, _ -> }) {
     val locale = LocalConfiguration.current.locales[0]
     screen.analysis?.let { analysis ->
-        PresetControls(analysis, screen.selected, onPreset)
         Panel {
             Text(
                 analysis.title,
@@ -473,6 +474,12 @@ internal fun AnalysisOptions(screen: ScreenState, customFolder: Boolean, onSelec
                 color = Neon.Secondary,
                 style = MaterialTheme.typography.bodySmall,
             )
+            screen.selected?.takeIf { it.kind != Kind.FILE && it.extension in setOf("mp3","mp4","webm","m4a","opus","ogg","wav","mkv") }?.let { selected ->
+                ClipControls(selected, analysis.subtitles, onSelect)
+            }
+            analysis.expectedSha256?.let { Text(stringResource(R.string.source_digest, it), style = MaterialTheme.typography.bodySmall) }
+            LocalReviewFolder.current?.let { Text(stringResource(R.string.rule_target, FilingRules.display(it))) }
+            SpaceEstimate(analysis, screen.selected, customFolder)
             TextButton(onFolder) {
                 Symbol(Glyph.FOLDER)
                 Spacer(Modifier.width(8.dp))
@@ -485,5 +492,6 @@ internal fun AnalysisOptions(screen: ScreenState, customFolder: Boolean, onSelec
             if (customFolder)
                 TextButton(onDefaultFolder) { Text(stringResource(R.string.default_folder)) }
         }
+        PresetControls(analysis, screen.selected, onPreset)
     }
 }

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="widget_quick_hint">Tap “Paste a link” to review the copied link.</string>
     <string name="widget_idle">No active download</string>
-    <string name="widget_active">Active download</string>
+    <string name="widget_active">Last known status: downloading</string>
     <string name="widget_idle_hint">Tap New download to paste a link.</string>
     <string name="widget_view_downloads">Downloads</string>
     <string name="widget_description">Live download progress with quick access to new downloads.</string>

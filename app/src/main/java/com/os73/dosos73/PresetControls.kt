@@ -1,7 +1,6 @@
 package com.os73.dosos73
 
 import android.content.Context
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Choice, String?) -> Unit) {
     val context = LocalContext.current
@@ -32,6 +32,7 @@ internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Cho
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<DownloadPreset>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
+    var favoriteId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember(analysis.url) { mutableStateOf<Int?>(null) }
     var dialog by rememberSaveable { mutableStateOf("") }
@@ -42,8 +43,8 @@ internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Cho
         loaded = false
         busy = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { store.read() } }
-            result.onSuccess { rows = it; loaded = true; notice = null }
+            val result = withContext(Dispatchers.IO) { runCatching { store.read() to store.favorite()?.id } }
+            result.onSuccess { (entries, favorite) -> rows = entries; favoriteId = favorite; loaded = true; notice = null }
                 .onFailure { loaded = false; notice = R.string.preset_storage_error }
             busy = false
         }
@@ -52,7 +53,7 @@ internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Cho
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.preset_title), style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { name = ""; notice = null; dialog = "save" },
                 enabled = loaded && !busy && selected != null, modifier = Modifier.testTag("preset_save")) {
                 Text(stringResource(R.string.preset_save))
@@ -132,17 +133,29 @@ internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Cho
                             style = MaterialTheme.typography.bodySmall)
                         Text(stringResource(if (preset.tree == null) R.string.preset_default_folder else R.string.preset_custom_folder),
                             style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(enabled = !busy, onClick = {
                                 val choice = preset.match(analysis.choices)
                                 if (choice == null) notice = R.string.preset_unavailable
                                 else { dialog = ""; notice = null; onApply(choice, preset.tree) }
                             }) { Text(stringResource(R.string.preset_apply)) }
                             TextButton(enabled = !busy, onClick = {
+                                val next = preset.id.takeUnless { it == favoriteId }
+                                busy = true
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { runCatching { store.setFavorite(next) } }
+                                        .onSuccess { favoriteId = next; notice = null }
+                                        .onFailure { notice = R.string.preset_storage_error }
+                                    busy = false
+                                }
+                            }) {
+                                Text(stringResource(if (preset.id == favoriteId) R.string.preset_unfavorite else R.string.preset_favorite))
+                            }
+                            TextButton(enabled = !busy, onClick = {
                                 busy = true
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) { runCatching { store.delete(preset.id) } }
-                                    result.onSuccess { rows = it; notice = R.string.preset_deleted }
+                                    result.onSuccess { rows = it; if (favoriteId == preset.id) favoriteId = null; notice = R.string.preset_deleted }
                                         .onFailure { notice = R.string.preset_storage_error }
                                     busy = false
                                 }
@@ -155,4 +168,26 @@ internal fun PresetControls(analysis: Analysis, selected: Choice?, onApply: (Cho
         },
         confirmButton = { TextButton(onClick = { dialog = "" }, enabled = !busy) { Text(stringResource(R.string.preset_close)) } },
     )
+}
+
+@Composable
+internal fun PinnedPresetAction(analysis: Analysis?, enabled: Boolean, onApply: (Choice, String?) -> Unit) {
+    val context = LocalContext.current
+    val store = remember(context) { DownloadPresets(context) }
+    val revision by DownloadPresets.changes.collectAsState()
+    val favorite by produceState<DownloadPreset?>(null, store, revision) {
+        value = withContext(Dispatchers.IO) { runCatching { store.favorite() }.getOrNull() }
+    }
+    val preset = favorite ?: return
+    val label = stringResource(R.string.preset_home_label, preset.name)
+    val choice = remember(analysis, preset) { analysis?.let { preset.match(it.choices) } }
+    if (analysis == null) Text(label, style = MaterialTheme.typography.bodySmall, color = Neon.Secondary)
+    else Column {
+        OutlinedButton(onClick = { choice?.let { onApply(it, preset.tree) } },
+            enabled = enabled && choice != null, modifier = Modifier.testTag("preset_pinned_apply")) {
+            Text(label)
+        }
+        if (choice == null) Text(stringResource(R.string.preset_unavailable),
+            style = MaterialTheme.typography.bodySmall, color = Neon.Secondary)
+    }
 }

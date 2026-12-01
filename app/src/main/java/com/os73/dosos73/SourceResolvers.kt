@@ -5,7 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /** A file offered by a recognised source page (e.g. one asset of a GitHub release). */
-data class LinkCandidate(val name: String, val url: String, val sizeBytes: Long?)
+data class LinkCandidate(val name: String, val url: String, val sizeBytes: Long?, val sha256: String? = null)
 
 /**
  * Turns well-known download *pages* into their real files using the sources' own documented
@@ -18,7 +18,7 @@ data class LinkCandidate(val name: String, val url: String, val sizeBytes: Long?
  */
 internal object SourceResolvers {
     sealed interface Resolution {
-        data class Direct(val url: String) : Resolution
+        data class Direct(val url: String, val sha256: String? = null) : Resolution
         data class Choices(val candidates: List<LinkCandidate>) : Resolution
     }
 
@@ -95,7 +95,8 @@ internal object SourceResolvers {
             if (!link.isHttps || link.host != "github.com" || !link.encodedPath.lowercase().startsWith(prefix))
                 return@mapNotNull null
             val name = asset.optString("name").filterNot { it.isISOControl() }.take(200).ifBlank { return@mapNotNull null }
-            LinkCandidate(name, link.toString(), asset.optLong("size", -1).takeIf { it >= 0 })
+            LinkCandidate(name, link.toString(), asset.optLong("size", -1).takeIf { it >= 0 },
+                asset.optString("digest").takeIf { it.startsWith("sha256:") }?.substringAfter(':')?.let(FileDigest::normalizedExpected))
         }
         return pick(rank(candidates))
     }
@@ -131,7 +132,7 @@ internal object SourceResolvers {
 
     private fun pick(ranked: List<LinkCandidate>): Resolution = when (ranked.size) {
         0 -> throw PipelineException(Stage.EXTRACT, FailureCode.SOURCE_NO_FILE)
-        1 -> Resolution.Direct(ranked.single().url)
+        1 -> Resolution.Direct(ranked.single().url, ranked.single().sha256)
         else -> Resolution.Choices(ranked)
     }
 

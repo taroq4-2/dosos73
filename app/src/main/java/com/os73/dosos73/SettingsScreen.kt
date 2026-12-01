@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -30,7 +31,16 @@ internal fun SettingsScreen(customFolder: Boolean, onLanguage: (String) -> Unit,
     onPrivacy: () -> Unit, onBatch: () -> Unit, onAbout: () -> Unit, onQuick: () -> Unit, onOffline: () -> Unit = {}) {
     val palette = LocalPalette.current
     Page {
-        Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.settings), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+
+        GroupTitle(stringResource(R.string.group_appearance))
+        AppearanceControls(onLanguage)
+
+        GroupTitle(stringResource(R.string.links_and_shortcuts))
+        SurfaceCard(padding = 8.dp) {
+            ListRow(Glyph.LINK, stringResource(R.string.quick_title), null, onQuick, Modifier.testTag("quick_settings"))
+        }
+        LocalBehaviorControls(widget = true)
 
         GroupTitle(stringResource(R.string.group_downloads))
         SurfaceCard(padding = 8.dp) {
@@ -41,6 +51,7 @@ internal fun SettingsScreen(customFolder: Boolean, onLanguage: (String) -> Unit,
                 Text(stringResource(R.string.default_folder))
             }
             FreeSpaceRow()
+            FilingRuleEditor()
             ListRow(Glyph.LAYERS, stringResource(R.string.batch_title), null, onBatch, Modifier.testTag("batch"),
                 tint = palette.audio)
             ListRow(Glyph.INFO, stringResource(R.string.download_behavior), stringResource(R.string.pause_explanation),
@@ -50,15 +61,12 @@ internal fun SettingsScreen(customFolder: Boolean, onLanguage: (String) -> Unit,
         GroupTitle(stringResource(R.string.group_network))
         NetworkControls()
         SharedLinkControls()
-        SurfaceCard(padding = 8.dp) {
-            ListRow(Glyph.LINK, stringResource(R.string.quick_title), null, onQuick, Modifier.testTag("quick_settings"))
-        }
 
         GroupTitle(stringResource(R.string.group_notifications))
         NotificationRow()
 
-        GroupTitle(stringResource(R.string.group_appearance))
-        AppearanceControls(onLanguage)
+        GroupTitle(stringResource(R.string.playback_options))
+        LocalBehaviorControls(widget = false)
 
         GroupTitle(stringResource(R.string.group_privacy))
         WidgetPrivacyControl()
@@ -79,6 +87,50 @@ internal fun SettingsScreen(customFolder: Boolean, onLanguage: (String) -> Unit,
         }
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.notice), style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+    }
+}
+
+@Composable
+private fun LocalBehaviorControls(widget: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var enabled by remember(widget) { mutableStateOf(
+        if (widget) WidgetUpdater.compactPasteEnabled(context) else PlaybackPreferences.enabled(context)
+    ) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<Int?>(null) }
+    fun update(value: Boolean?) {
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (widget) WidgetUpdater.setCompactPasteEnabled(context, requireNotNull(value))
+                    else if (value == null) PlaybackPreferences.clear(context)
+                    else PlaybackPreferences.setEnabled(context, value)
+                }
+                if (value != null) enabled = value
+                status = if (value == null) R.string.action_done else null
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { status = R.string.error_storage }
+            finally { busy = false }
+        }
+    }
+    val label = stringResource(if (widget) R.string.widget_compact_paste else R.string.playback_bookmarks)
+    SurfaceCard {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(if (widget) R.string.widget_compact_paste_hint else R.string.playback_bookmarks_hint),
+                    style = MaterialTheme.typography.bodySmall, color = Neon.Secondary)
+            }
+            Switch(enabled, { update(it) }, enabled = !busy,
+                modifier = Modifier.testTag(if (widget) "widget_compact_paste" else "playback_bookmarks")
+                    .semantics { contentDescription = label })
+        }
+        if (!widget) TextButton({ update(null) }, enabled = !busy) {
+            Text(stringResource(R.string.playback_bookmarks_clear))
+        }
+        status?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
     }
 }
 

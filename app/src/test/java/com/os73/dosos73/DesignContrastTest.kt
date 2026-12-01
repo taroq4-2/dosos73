@@ -30,7 +30,7 @@ class DesignContrastTest {
             }
             check("$theme button label", p.onAccent, p.accent, 4.5)
             check("$theme error/surface", p.error, p.surface, 4.5)
-            check("$theme nav label on indicator", p.accent, p.accentSoft, 3.0)
+            check("$theme nav label on indicator", p.accent, p.accentSoft, 4.5)
         }
     }
 
@@ -44,11 +44,11 @@ class DesignContrastTest {
     }
 
     @Test
-    fun referenceIdentityIsTheDarkPalette() {
-        // Tokens requested in the design reference (DOSOS73_MASTER_PROMPT_AR.md section 8).
-        assertTrue(DososPalettes.Dark.background == Color(0xFF0B1929))
-        assertTrue(DososPalettes.Dark.surface == Color(0xFF14273A))
-        assertTrue(DososPalettes.Dark.accent == Color(0xFF42D9CC))
-        assertTrue(DososPalettes.Dark.text == Color(0xFFE4F5F4))
+    fun darkIdentityUsesNeutralSurfacesAndCobalt() {
+        // Pin the dark identity used by the home screen, splash and widget.
+        assertTrue(DososPalettes.Dark.background == Color(0xFF14181F))
+        assertTrue(DososPalettes.Dark.surface == Color(0xFF1C212A))
+        assertTrue(DososPalettes.Dark.accent == Color(0xFFA9C1FF))
+        assertTrue(DososPalettes.Dark.text == Color(0xFFF1F3F7))
     }
 }

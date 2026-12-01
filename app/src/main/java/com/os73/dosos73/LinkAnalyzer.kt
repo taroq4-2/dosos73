@@ -51,6 +51,7 @@ internal class LinkAnalyzer(
 ) {
     suspend fun analyze(url: String, onStage: (AnalysisStage) -> Unit, pickFirst: Boolean): AnalysisOutcome {
         var target = url
+        var expectedDigest: String? = null
         val source = SourceResolvers.match(url)
         if (source != null) {
             onStage(AnalysisStage.RESOLVING)
@@ -63,9 +64,9 @@ internal class LinkAnalyzer(
                 }
             } ?: throw PipelineException(Stage.EXTRACT, FailureCode.NETWORK_TIMEOUT)
             when (resolution) {
-                is SourceResolvers.Resolution.Direct -> target = resolution.url
+                is SourceResolvers.Resolution.Direct -> { target = resolution.url; expectedDigest = resolution.sha256 }
                 is SourceResolvers.Resolution.Choices ->
-                    if (pickFirst) target = resolution.candidates.first().url
+                    if (pickFirst) { target = resolution.candidates.first().url; expectedDigest = resolution.candidates.first().sha256 }
                     else return AnalysisOutcome.Choices(resolution.candidates)
             }
         }
@@ -82,7 +83,7 @@ internal class LinkAnalyzer(
             null
         }
         when (result) {
-            is DirectProbe.File -> return AnalysisOutcome.Ready(result.analysis, result.verified, result.category)
+            is DirectProbe.File -> return AnalysisOutcome.Ready(result.analysis.copy(expectedSha256 = expectedDigest), result.verified, result.category)
             is DirectProbe.Failed -> if (result.code in terminal || source != null || fileLike(target))
                 throw PipelineException(Stage.EXTRACT, result.code, result.retryAfterSeconds?.let(::RetryAfter))
             is DirectProbe.Page -> if (source != null || fileLike(target) || !mediaCandidateHost(target))

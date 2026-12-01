@@ -33,6 +33,7 @@ internal object QuickLaunch {
             prefs(context).edit().putBoolean("enabled", previous).commit()
             throw error
         }
+        if (previous != value) WidgetUpdater.requestUpdate(context)
     }
     fun intent(context: Context) = Intent(context, MainActivity::class.java).setAction(ACTION)
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -62,10 +63,25 @@ internal object QuickLaunch {
             .setIntent(intent(context)).build(), null)
     }
     fun setup(context: Context) {
-        // RegiStar is Samsung's official gesture module. No private activity names/settings writes.
-        val samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-        val module = if (samsung) context.packageManager.getLaunchIntentForPackage("com.samsung.android.app.galaxyregistry") else null
-        context.startActivity(module ?: Intent(Settings.ACTION_SETTINGS))
+        if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+            val module = "com.samsung.android.app.galaxyregistry"
+            val launch = context.packageManager.getLaunchIntentForPackage(module)
+            // Good Lock modules can expose a settings activity without a launcher entry.
+            val settings = Intent("$module.action.SETTINGS").setPackage(module)
+            val store = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("samsungapps://ProductDetail/$module"))
+                .setPackage("com.sec.android.app.samsungapps")
+            for (intent in listOfNotNull(launch, settings, store)) {
+                try {
+                    context.startActivity(intent)
+                    return
+                } catch (_: android.content.ActivityNotFoundException) {
+                    // Some devices lack the module or Samsung's store.
+                } catch (_: SecurityException) {
+                    // A managed profile may disallow this destination.
+                }
+            }
+        }
+        context.startActivity(Intent(Settings.ACTION_SETTINGS))
     }
 }
 

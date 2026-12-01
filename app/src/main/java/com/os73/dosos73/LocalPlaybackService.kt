@@ -23,19 +23,31 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.system.Os
 import android.system.OsConstants
 import android.view.Surface
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 
 internal enum class PlaybackPhase { PREPARING, PLAYING, PAUSED, SUSPENDED, FINISHED, ERROR }
 
+internal enum class PlaybackFailure(@StringRes val message: Int) {
+    START(R.string.playback_error_start),
+    ACCESS(R.string.playback_error_access),
+    TIMEOUT(R.string.playback_error_timeout),
+    FOCUS(R.string.playback_error_focus),
+    FORMAT(R.string.preview_unsupported),
+}
+
 internal data class LocalPlaybackState(val file: SavedFile, val phase: PlaybackPhase, val duration: Int = 0,
-    val position: Int = 0, val videoWidth: Int = 0, val videoHeight: Int = 0) {
+    val position: Int = 0, val videoWidth: Int = 0, val videoHeight: Int = 0, val caption: String? = null,
+    val failure: PlaybackFailure? = null, val sleepDeadline: Long? = null) {
     val active get() = phase != PlaybackPhase.FINISHED && phase != PlaybackPhase.ERROR
 }
 
@@ -71,8 +83,9 @@ internal object LocalPlayback {
         return try {
             ContextCompat.startForegroundService(context, Intent(context, LocalPlaybackService::class.java)
                 .putExtra("uri", file.uri).putExtra("name", file.name.take(240)).putExtra("mime", file.mime)
+                .putExtra("bytes", file.bytes).putExtra("date", file.date)
                 .putExtra("position", updates.value?.takeIf { it.file.uri == file.uri &&
-                    it.phase == PlaybackPhase.SUSPENDED }?.position ?: 0))
+                    it.phase == PlaybackPhase.SUSPENDED }?.position ?: -1))
             true
         } catch (_: IllegalStateException) { false }
         catch (_: SecurityException) { false }
@@ -85,10 +98,11 @@ internal object LocalPlayback {
     fun resume(context: Context) {
         val bookmark = updates.value?.takeIf { it.phase == PlaybackPhase.SUSPENDED }
         if (bookmark != null) {
-            if (!start(context, bookmark.file)) updates.value = bookmark.copy(phase = PlaybackPhase.ERROR)
+            if (!start(context, bookmark.file)) updates.value = bookmark.copy(phase = PlaybackPhase.ERROR, failure = PlaybackFailure.START)
         } else service?.play()
     }
     fun stop() { if (service != null) service?.finish() else updates.value = null }
+    fun setSleepTimer(minutes: Int?) { service?.setSleepTimer(minutes) }
     fun seek(position: Int) {
         val bookmark = updates.value?.takeIf { it.phase == PlaybackPhase.SUSPENDED }
         if (bookmark != null) updates.value = bookmark.copy(position = position.coerceIn(0, bookmark.duration))
@@ -114,6 +128,7 @@ internal object LocalPlayback {
 class LocalPlaybackService : Service() {
     companion object {
         @Volatile internal var pauseTimeoutMillisForTests: Long? = null
+        @Volatile internal var sleepTimeoutMillisForTests: Long? = null
         internal const val ID = 76
         private const val CHANNEL = "local_playback"
         private const val TOGGLE = "com.os73.dosos73.PLAYBACK_TOGGLE"
@@ -130,6 +145,9 @@ class LocalPlaybackService : Service() {
     private var opening: Job? = null
     private var sourceCancellation: CancellationSignal? = null
     private var idleTimeout: Job? = null
+    private var sleepTimer: Job? = null
+    private var bookmarkSaver: Job? = null
+    private var bookmarkFile: SavedFile? = null
     private var focusHeld = false
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(audioAttributes).setWillPauseWhenDucked(true)
@@ -168,13 +186,17 @@ class LocalPlaybackService : Service() {
                 val name = intent?.getStringExtra("name")
                 val mime = intent?.getStringExtra("mime")
                 if (uri == null || name == null || mime == null) finish()
-                else load(SavedFile(uri, name, mime, 0, 0), intent.getIntExtra("position", 0))
+                else {
+                    val file = SavedFile(uri, name, mime, intent.getLongExtra("bytes", 0), intent.getLongExtra("date", 0))
+                    load(file, intent.getIntExtra("position", -1))
+                }
             }
         }
         return START_NOT_STICKY
     }
 
     private fun load(file: SavedFile, resumePosition: Int) {
+        savePosition()
         releasePlayback()
         current = LocalPlaybackState(file, PlaybackPhase.PREPARING)
         val uri = Uri.parse(file.uri)
@@ -184,20 +206,29 @@ class LocalPlaybackService : Service() {
             session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, file.name).build())
             update(PlaybackPhase.PREPARING)
         } catch (_: RuntimeException) {
-            finish(PlaybackPhase.ERROR)
+            fail(PlaybackFailure.START)
             return
         }
         val signal = CancellationSignal()
         sourceCancellation = signal
-        idleTimeout = scope.launch { delay(30_000); finish(PlaybackPhase.ERROR) }
+        idleTimeout = scope.launch { delay(30_000); fail(PlaybackFailure.TIMEOUT) }
         opening = scope.launch {
             var input: AssetFileDescriptor? = null
+            var failure = PlaybackFailure.ACCESS
             try {
-                withContext(Dispatchers.IO) {
+                val (identity, positionToRestore) = withContext(Dispatchers.IO) {
                     require(file.kind in setOf(Kind.VIDEO, Kind.AUDIO) && LocalPlayback.allowed(this@LocalPlaybackService, uri))
                     input = contentResolver.openAssetFileDescriptor(uri, "r", signal)
-                    check(OsConstants.S_ISREG(Os.fstat(checkNotNull(input).fileDescriptor).st_mode))
+                    val stat = Os.fstat(checkNotNull(input).fileDescriptor)
+                    check(OsConstants.S_ISREG(stat.st_mode))
+                    // The library can refresh or round its timestamps. Anchor recall to the opened file.
+                    val savedFile = file.copy(bytes = stat.st_size, date = stat.st_mtime)
+                    val position = if (resumePosition >= 0) resumePosition
+                        else PlaybackPreferences.position(this@LocalPlaybackService, savedFile)
+                    savedFile to position
                 }
+                bookmarkFile = identity
+                failure = PlaybackFailure.FORMAT
                 val media = MediaPlayer()
                 player = media
                 media.setAudioAttributes(audioAttributes)
@@ -209,31 +240,44 @@ class LocalPlaybackService : Service() {
                         LocalPlayback.publish(current)
                     }
                 }
+                media.setOnTimedTextListener { source, cue ->
+                    if (player === source) {
+                        current = current?.copy(caption = cue?.text?.take(4096))
+                        LocalPlayback.publish(current)
+                    }
+                }
                 media.setOnPreparedListener { prepared ->
                     if (player === prepared) {
+                        runCatching {
+                            Captions.uri(this@LocalPlaybackService, uri)?.takeIf { LocalPlayback.allowed(this@LocalPlaybackService, it) }?.let { caption ->
+                                prepared.addTimedTextSource(this@LocalPlaybackService, caption, MediaPlayer.MEDIA_MIMETYPE_TEXT_SUBRIP)
+                            }
+                            prepared.trackInfo.indexOfFirst { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT }
+                                .takeIf { it >= 0 }?.let(prepared::selectTrack)
+                        }
                         val duration = prepared.duration.coerceAtLeast(0)
                         current = current?.copy(duration = duration)
                         session.setMetadata(MediaMetadata.Builder()
                             .putString(MediaMetadata.METADATA_KEY_TITLE, file.name)
                             .putLong(MediaMetadata.METADATA_KEY_DURATION, duration.toLong()).build())
                         update(PlaybackPhase.PAUSED)
-                        if (resumePosition in 1 until duration) {
+                        if (positionToRestore in 1 until duration) {
                             prepared.setOnSeekCompleteListener {
                                 if (player === it) { it.setOnSeekCompleteListener(null); play() }
                             }
-                            prepared.seekTo(resumePosition.toLong(), MediaPlayer.SEEK_CLOSEST)
+                            prepared.seekTo(positionToRestore.toLong(), MediaPlayer.SEEK_CLOSEST)
                         } else play()
                     }
                 }
                 media.setOnCompletionListener { if (player === it) finish(PlaybackPhase.FINISHED) }
                 media.setOnErrorListener { failed, _, _ ->
-                    if (player === failed) finish(PlaybackPhase.ERROR)
+                    if (player === failed) fail(PlaybackFailure.FORMAT)
                     true
                 }
                 updateSurface()
                 media.prepareAsync()
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { finish(PlaybackPhase.ERROR) }
+            catch (_: Exception) { fail(failure) }
             finally { runCatching { input?.close() } }
         }
     }
@@ -245,28 +289,46 @@ class LocalPlaybackService : Service() {
 
     internal fun play() {
         val media = player ?: return
-        if (current?.phase != PlaybackPhase.PAUSED) return
+        val playback = current?.takeIf { it.phase == PlaybackPhase.PAUSED } ?: return
+        if (playback.sleepDeadline?.let { it <= SystemClock.elapsedRealtime() } == true) {
+            suspendPlayback()
+            return
+        }
         try {
             focusHeld = audio.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             if (!focusHeld) {
-                finish(PlaybackPhase.ERROR)
+                fail(PlaybackFailure.FOCUS)
                 return
             }
             idleTimeout?.cancel()
             media.start()
             update(PlaybackPhase.PLAYING)
-        } catch (_: RuntimeException) { finish(PlaybackPhase.ERROR) }
+            bookmarkSaver?.cancel()
+            bookmarkSaver = scope.launch {
+                PlaybackPreferences.changes(this@LocalPlaybackService).collectLatest { enabled ->
+                    if (enabled) {
+                        while (isActive) {
+                            delay(30_000)
+                            savePosition()
+                        }
+                    }
+                }
+            }
+        } catch (_: RuntimeException) { fail(PlaybackFailure.START) }
     }
 
     internal fun pause() {
         if (current?.phase != PlaybackPhase.PLAYING) return
         try {
             player?.pause()
+            bookmarkSaver?.cancel()
+            bookmarkSaver = null
+            savePosition()
             abandonFocus()
             update(PlaybackPhase.PAUSED)
             val timeout = if (BuildConfig.DEBUG) pauseTimeoutMillisForTests ?: 60_000 else 60_000
             idleTimeout = scope.launch { delay(timeout); suspendPlayback() }
-        } catch (_: RuntimeException) { finish(PlaybackPhase.ERROR) }
+        } catch (_: RuntimeException) { fail(PlaybackFailure.FORMAT) }
     }
 
     internal fun seek(position: Int) {
@@ -279,9 +341,37 @@ class LocalPlaybackService : Service() {
 
     internal fun position(): Int = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
 
+    internal fun setSleepTimer(minutes: Int?) {
+        val playback = current ?: return
+        if (playback.phase !in setOf(PlaybackPhase.PLAYING, PlaybackPhase.PAUSED)) return
+        require(minutes == null || minutes in 1..120)
+        sleepTimer?.cancel()
+        val duration = minutes?.times(60_000L)?.let {
+            if (BuildConfig.DEBUG) sleepTimeoutMillisForTests ?: it else it
+        }
+        current = playback.copy(sleepDeadline = duration?.let { SystemClock.elapsedRealtime() + it })
+        LocalPlayback.publish(current)
+        sleepTimer = duration?.let { timeout ->
+            scope.launch {
+                delay(timeout)
+                suspendPlayback()
+            }
+        }
+    }
+
+    private fun savePosition() {
+        val playback = current ?: return
+        val identity = bookmarkFile ?: return
+        if (playback.phase in setOf(PlaybackPhase.PLAYING, PlaybackPhase.PAUSED)) {
+            PlaybackPreferences.save(this, identity, playback.duration, position())
+        }
+    }
+
     /** Retain one small process-local bookmark, with no player, service or wake lock. */
     private fun suspendPlayback() {
-        val bookmark = current?.copy(phase = PlaybackPhase.SUSPENDED, position = position()) ?: return
+        val bookmark = current?.copy(phase = PlaybackPhase.SUSPENDED,
+            position = position(), sleepDeadline = null) ?: return
+        savePosition()
         current = null
         releasePlayback()
         LocalPlayback.publish(bookmark)
@@ -306,8 +396,15 @@ class LocalPlaybackService : Service() {
         notifications.notify(ID, notification())
     }
 
-    internal fun finish(phase: PlaybackPhase? = null) {
-        LocalPlayback.publish(if (phase == null) null else current?.copy(phase = phase))
+    private fun fail(failure: PlaybackFailure) = finish(PlaybackPhase.ERROR, failure)
+
+    internal fun finish(phase: PlaybackPhase? = null, failure: PlaybackFailure? = null) {
+        when (phase) {
+            PlaybackPhase.FINISHED -> bookmarkFile?.let { PlaybackPreferences.remove(this, it) }
+            null -> savePosition()
+            else -> Unit
+        }
+        LocalPlayback.publish(if (phase == null) null else current?.copy(phase = phase, failure = failure, sleepDeadline = null))
         current = null
         releasePlayback()
         session.isActive = false
@@ -321,6 +418,11 @@ class LocalPlaybackService : Service() {
     }
 
     private fun releasePlayback() {
+        sleepTimer?.cancel()
+        sleepTimer = null
+        bookmarkSaver?.cancel()
+        bookmarkSaver = null
+        bookmarkFile = null
         sourceCancellation?.cancel()
         sourceCancellation = null
         opening?.cancel()
@@ -333,6 +435,7 @@ class LocalPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        savePosition()
         if (current != null) LocalPlayback.publish(null)
         releasePlayback()
         unregisterReceiver(noisy)

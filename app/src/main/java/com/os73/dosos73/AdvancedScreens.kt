@@ -57,6 +57,7 @@ internal object SafeReport {
 }
 
 internal object LibraryPreferences {
+    const val MAX_COLLECTION = 40
     private fun prefs(context: Context) =
         context.getSharedPreferences("library_controls", Context.MODE_PRIVATE)
 
@@ -64,7 +65,19 @@ internal object LibraryPreferences {
         prefs(context).getString("collection:$uri", "").orEmpty()
 
     fun setCollection(context: Context, uri: String, value: String) {
-        prefs(context).edit().putString("collection:$uri", value.trim().take(40)).apply()
+        prefs(context).edit().putString("collection:$uri", value.trim().take(MAX_COLLECTION)).apply()
+    }
+
+    /** One edit keeps a bulk assignment consistent, even when all names are cleared. */
+    fun setCollections(context: Context, uris: List<String>, value: String) {
+        val name = value.trim()
+        require(name.length <= MAX_COLLECTION)
+        val editor = prefs(context).edit()
+        for (uri in uris.distinct()) {
+            if (name.isEmpty()) editor.remove("collection:$uri")
+            else editor.putString("collection:$uri", name)
+        }
+        check(editor.commit())
     }
 
     fun clearUri(context: Context, uri: String) {
@@ -110,6 +123,7 @@ internal fun BatchScreen(
     saving: Boolean = false,
     storageError: Boolean = false,
     onRetryStorage: () -> Unit = {},
+    onMissing: (Set<String>) -> Unit = {},
 ) {
     val blocked = busy || saving || storageError
     var input by rememberSaveable { mutableStateOf("") }
@@ -138,6 +152,24 @@ internal fun BatchScreen(
             Text(stringResource(R.string.batch_storage_error), color = MaterialTheme.colorScheme.error)
             TextButton(onRetryStorage, enabled = !saving) { Text(stringResource(R.string.retry)) }
         }
+        val context = LocalContext.current
+        val library by LibraryRepository.files.collectAsState()
+        val known by produceState<Set<String>?>(null, rows, library) {
+            value = null
+            value = rows.mapNotNull { row ->
+                val a = row.analysis ?: return@mapNotNull null
+                val choice = row.choice ?: a.choices.firstOrNull() ?: return@mapNotNull null
+                try { row.deliveryId.takeIf { DownloadHistory.find(context, DownloadTask(a, choice, null)) != null } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { return@produceState }
+            }.toSet()
+        }
+        if (rows.isNotEmpty()) {
+            val sizes = rows.filter { it.selected }.map { it.choice?.estimatedBytes ?: it.analysis?.sizeBytes }
+            val total = sizes.filterNotNull().fold(0L) { acc, n -> acc + n.coerceIn(0L, Long.MAX_VALUE - acc) }
+            Text(stringResource(R.string.batch_estimate, bytesLabel(total, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), sizes.count { it == null }))
+            TextButton({ known?.let(onMissing) }, enabled = !blocked && !known.isNullOrEmpty()) { Text(stringResource(R.string.batch_missing_only)) }
+        }
         LazyColumn(Modifier.weight(1f).testTag("batch_rows"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(rows) { index, row ->
                 Panel {
@@ -161,7 +193,7 @@ internal fun BatchScreen(
                                         Text(stringResource(R.string.default_folder))
                                     }
                                 }
-                                Text(stringResource(R.string.batch_ready), color = Neon.Cyan)
+                                Text(stringResource(if (row.deliveryId in known.orEmpty()) R.string.batch_known else if (known == null) R.string.batch_ready else R.string.batch_new), color = Neon.Cyan)
                                 val selected = row.choice ?: row.analysis.choices.firstOrNull()
                                 ChoiceMenu(
                                     stringResource(R.string.format),
@@ -201,6 +233,17 @@ internal fun PrivacyScreen(onHistoryCleared: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var timeline by remember { mutableStateOf(false) }
     var status by remember { mutableIntStateOf(0) }
+    var cleanupBusy by remember { mutableStateOf(false) }
+    var cacheRevision by remember { mutableIntStateOf(0) }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val cacheSize by produceState<Long?>(null, cacheRevision) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.cacheDir.resolve("preview-thumbnails").listFiles().orEmpty()
+                    .filter { it.isFile }.sumOf { it.length() }
+            }.getOrNull()
+        }
+    }
     Page {
         Text(
             stringResource(R.string.privacy_title),
@@ -236,20 +279,22 @@ internal fun PrivacyScreen(onHistoryCleared: () -> Unit) {
         OutlinedButton({ timeline = true }) { Text(stringResource(R.string.timeline_title)) }
         Panel {
             Text(stringResource(R.string.safe_cleanup_hint))
-            OutlinedButton({
+            cacheSize?.let { Text(stringResource(R.string.cleanup_estimate, bytesLabel(it, locale))) }
+            OutlinedButton(onClick = {
+                cleanupBusy = true
                 scope.launch {
-                    withContext(Dispatchers.IO) {
-                        LibraryRepository.clearThumbnailCache()
-                        // Thumbnails only. Transfer/analysis/native/resume folders are never
-                        // touched.
-                        context.cacheDir
-                            .resolve("preview-thumbnails")
-                            .takeIf { it.isDirectory }
-                            ?.deleteRecursively()
-                    }
-                    status = R.string.action_done
+                    try {
+                        withContext(Dispatchers.IO) {
+                            LibraryRepository.clearThumbnailCache()
+                            val previews = context.cacheDir.resolve("preview-thumbnails")
+                            check(!previews.exists() || previews.deleteRecursively())
+                        }
+                        status = R.string.action_done
+                    } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+                    catch (_: Exception) { status = R.string.error_storage }
+                    finally { cleanupBusy = false; cacheRevision++ }
                 }
-            }) {
+            }, enabled = !cleanupBusy) {
                 Text(stringResource(R.string.safe_cleanup))
             }
         }

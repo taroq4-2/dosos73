@@ -127,7 +127,8 @@ internal object DownloadHistory {
         val fields = listOf(source, choice.kind.name, choice.extension.lowercase(Locale.ROOT),
             choice.expectedHeight?.toString().orEmpty(), choice.id, choice.language.orEmpty(),
             choice.bitrateKbps?.toString().orEmpty(), choice.expectsAudio.toString())
-        val encoded = fields.joinToString("") { "${it.length}:$it" }
+        val variants = listOfNotNull(choice.clip?.let { "clip:${it.start}-${it.end}" }, choice.subtitle?.let { "subtitle:$it" })
+        val encoded = (fields + variants).joinToString("") { "${it.length}:$it" }
         return MessageDigest.getInstance("SHA-256").digest(encoded.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 255) }
     }

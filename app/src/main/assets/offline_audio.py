@@ -5,18 +5,30 @@ import sys
 
 
 def main():
-    if len(sys.argv) != 5:
+    if len(sys.argv) not in (5, 8):
         raise ValueError('Invalid converter arguments')
-    ffmpeg, source, target, duration_ms = sys.argv[1:]
+    ffmpeg, source, target, duration_ms = sys.argv[1:5]
+    start, end, extension = sys.argv[5:] or ('0', '0', 'mp3')
+    start, end = int(start), int(end)
+    if start < 0 or (end and (end <= start or end * 1000 > int(duration_ms))) or extension not in ('mp3','mp4','webm','m4a','opus','ogg','wav','mkv'):
+        raise ValueError('Invalid clip')
     duration = max(0, int(duration_ms))
     # An argument array and fixed options keep names/data out of executable syntax.
     # No URL protocol, playlist demuxer, concat input or external subtitle is admitted.
     command = [ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                '-protocol_whitelist', 'file,pipe',
-               '-format_whitelist', 'mov,matroska,webm,avi,mpeg,mpegts,flv,ogg,asf',
-               '-i', source, '-map', '0:a:0', '-vn', '-sn', '-dn',
-               '-map_metadata', '-1', '-c:a', 'libmp3lame', '-q:a', '0',
-               '-progress', 'pipe:1', '-nostats', '-f', 'mp3', target]
+               '-format_whitelist', 'mov,matroska,webm,avi,mpeg,mpegts,flv,ogg,asf,mp3,wav,aac,flac']
+    if start:
+        command += ['-ss', str(start)]
+    command += ['-i', source]
+    if end:
+        command += ['-t', str(end - start)]
+        duration = (end - start) * 1000
+    if extension == 'mp3':
+        command += ['-map', '0:a:0', '-vn', '-sn', '-dn', '-c:a', 'libmp3lame', '-q:a', '0']
+    else:
+        command += ['-map', '0:v:0?', '-map', '0:a:0?', '-map', '0:s:0?', '-c', 'copy']
+    command += ['-map_metadata', '-1', '-progress', 'pipe:1', '-nostats', target]
     print('[ExtractAudio] Converting selected video to MP3 V0', flush=True)
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, shell=False)

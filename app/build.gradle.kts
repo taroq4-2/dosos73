@@ -12,8 +12,8 @@ android {
         applicationId = "com.os73.dosos73"
         minSdk = 29
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.4.1"
+        versionCode = 30
+        versionName = "1.5.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val supportedAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         // -PtargetAbi=arm64-v8a, or a comma-separated list such as armeabi-v7a,arm64-v8a,x86_64.

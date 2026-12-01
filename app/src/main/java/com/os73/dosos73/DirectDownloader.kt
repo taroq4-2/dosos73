@@ -24,7 +24,7 @@ sealed interface DirectProbe {
     data class Failed(val code: FailureCode, val status: Int? = null, val retryAfterSeconds: Long? = null) : DirectProbe
 }
 
-class DirectDownloader(private val client: OkHttpClient = secureClient()) : LinkInspector {
+class DirectDownloader(private val client: OkHttpClient = secureClient(), private val pace: suspend (Int) -> Unit = {}) : LinkInspector {
     @Volatile private var activeCall: okhttp3.Call? = null
     private val cancelled = AtomicBoolean(false)
     @Volatile private var parallel: ParallelDownloader? = null
@@ -214,6 +214,7 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
         destination: File,
         awaitReady: suspend () -> Unit = {},
         connections: Int = 1,
+        identityUrl: String = url,
         expectsBinary: Boolean = false,
         progress: (Long, Long?, Long) -> Unit,
     ) =
@@ -223,7 +224,7 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
                 connections > 1 &&
                     !File(destination.parentFile, destination.name + ".resume").exists()
             ) {
-                val accelerator = ParallelDownloader(client)
+                val accelerator = ParallelDownloader(client, pace = pace)
                 parallel = accelerator
                 if (cancelled.get()) accelerator.cancel()
                 try {
@@ -235,7 +236,7 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
                 if (cancelled.get()) throw IOException("Cancelled")
                 currentCoroutineContext().ensureActive()
             }
-            val sourceHash = ResumeCheckpoint.hash(Safety.url(url))
+            val sourceHash = ResumeCheckpoint.hash(Safety.url(identityUrl))
             val journal = ResumeJournal(destination)
             var checkpoint =
                 journal.read()?.takeIf {
@@ -250,6 +251,7 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
             var response = request(url, resume = checkpoint?.takeIf { it.offset > 0 })
             try {
                 if (checkpoint != null && checkpoint.offset > 0 && response.code == 416) {
+                    if (identityUrl != url) throw IOException("Changed representation")
                     response.close()
                     checkpoint = null
                     journal.clear()
@@ -262,12 +264,8 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
                 HttpRepresentation.requireIdentity(response, expectsBinary)
                 val body = response.body ?: throw IOException("Empty response")
                 val bodyLength = body.contentLength().takeIf { it >= 0 }
-                // The redirect target is identified by scheme, host and path. CDNs (GitHub release
-                // assets included) sign each redirect with a new query; binding to it made every
-                // resume fail. Same-object proof stays: strong ETag + If-Range + exact length/range.
                 val target = response.request.url
-                val targetHash = ResumeCheckpoint.hash(target.newBuilder().query(null).fragment(null).build().toString())
-                // Checkpoints written by 1.3.2 hashed the full URL; still valid when nothing changed.
+                val targetHash = resumeTargetHash(target)
                 val legacyTargetHash = ResumeCheckpoint.hash(target.toString())
                 val etag = ResumeCheckpoint.strongTag(response.header("ETag"))
                 val append = response.code == 206
@@ -291,6 +289,9 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
                     offset = prior.offset
                     total = prior.total
                 } else {
+                    if (identityUrl != url && checkpoint != null &&
+                        (checkpoint.targetHash !in setOf(targetHash, legacyTargetHash) || etag != checkpoint.etag || bodyLength != checkpoint.total))
+                        throw IOException("Changed representation")
                     if (response.header("Content-Range") != null)
                         throw IOException("HTTP ${response.code}")
                     // Range ignored or If-Range changed: replace, never append the full
@@ -332,6 +333,7 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
                                 if (n == -1) break
                                 if (total != null && n.toLong() > total - count)
                                     throw IOException("Transfer exceeds expected length")
+                                pace(n)
                                 output.write(buffer, 0, n)
                                 count += n
                                 val now = System.nanoTime()
@@ -368,6 +370,17 @@ class DirectDownloader(private val client: OkHttpClient = secureClient()) : Link
         }
 
     companion object {
+        internal fun resumeTargetHash(target: okhttp3.HttpUrl): String {
+            // Only this immutable GitHub asset path is identified independently of signed credentials.
+            val builder = target.newBuilder().fragment(null)
+            if (target.isHttps && target.port == 443 && target.host == "release-assets.githubusercontent.com" &&
+                target.encodedPath.matches(Regex("/github-production-release-asset/[0-9]+/[a-fA-F0-9-]{36}"))) {
+                for (name in listOf("sp","sv","sr","spr","se","skoid","sktid","skt","ske","sks","skv","sig","jwt"))
+                    builder.removeAllQueryParameters(name)
+            }
+            return ResumeCheckpoint.hash(builder.build().toString())
+        }
+
         private const val MAX_JSON_BYTES = 2L * 1024 * 1024
 
         fun secureClient(allowCleartext: () -> Boolean = { false }) =

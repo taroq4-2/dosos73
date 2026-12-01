@@ -3,6 +3,9 @@
         <shape><corners android:radius="4dp" /><solid android:color="@color/widget_track" /></shape>
     </item>
     <item android:id="@android:id/progress">
-        <clip><shape><corners android:radius="4dp" /><solid android:color="@color/widget_accent" /></shape></clip>
+        <clip android:gravity="start"><shape>
+            <corners android:radius="4dp" />
+            <solid android:color="@color/widget_accent" />
+        </shape></clip>
     </item>
 </layer-list>

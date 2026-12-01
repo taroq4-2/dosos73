@@ -1,22 +1,28 @@
+<!-- RemoteViews uses framework ImageView and its built-in tint. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:paddingStart="10dp" android:paddingEnd="10dp"
+    android:paddingTop="4dp" android:paddingBottom="4dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:orientation="horizontal">
         <ImageView android:layout_width="28dp" android:layout_height="20dp"
-            android:importantForAccessibility="no" android:src="@drawable/ic_brand_neon" />
+            android:importantForAccessibility="no" android:src="@drawable/ic_brand_neon"
+            android:tint="@color/widget_accent" tools:ignore="UseAppTint" />
         <TextView android:id="@+id/widget_status" android:textAlignment="viewStart" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_marginStart="8dp" android:layout_weight="1" android:ellipsize="end" android:maxLines="1"
             android:textColor="@color/widget_text" android:textSize="13sp" android:textStyle="bold" />
         <TextView android:id="@+id/widget_percent" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:background="@drawable/widget_percent_chip" android:gravity="center"
+            android:paddingStart="7dp" android:paddingEnd="7dp" android:minWidth="38dp"
             android:textColor="@color/widget_text" android:textSize="13sp" android:textStyle="bold" />
     </LinearLayout>
     <ProgressBar android:id="@+id/widget_progress" style="@android:style/Widget.ProgressBar.Horizontal"
-        android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="8dp"
+        android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="4dp"
         android:max="100" android:progressDrawable="@drawable/widget_progress" />
 </LinearLayout>

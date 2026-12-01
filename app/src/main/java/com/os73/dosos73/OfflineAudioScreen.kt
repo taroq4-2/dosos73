@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun OfflineAudioScreen(input: LocalAudioInput?, loading: Boolean, error: Int?, customFolder: Boolean,
-    onPick: () -> Unit, onFolder: () -> Unit, onDefaultFolder: () -> Unit, onStart: () -> Unit) {
+    onPick: () -> Unit, onFolder: () -> Unit, onDefaultFolder: () -> Unit, choice: Choice = OfflineAudio.CHOICE, onChoice: (Choice) -> Unit = {}, onStart: () -> Unit) {
     Page {
         Brand(true)
         Text(stringResource(R.string.offline_convert), style = MaterialTheme.typography.headlineMedium)
@@ -29,7 +29,12 @@ internal fun OfflineAudioScreen(input: LocalAudioInput?, loading: Boolean, error
                     it.bytes?.let { bytesLabel(it, locale) } ?: stringResource(R.string.unknown_size),
                     if (it.durationMs > 0) java.text.NumberFormat.getNumberInstance(locale).format(it.durationMs / 1000) + " s"
                     else stringResource(R.string.tools_unknown_duration)), color = Neon.Secondary)
-                Text("MP3 V0", color = Neon.Cyan)
+                Row {
+                    TextButton({ onChoice(OfflineAudio.CHOICE.copy(clip = choice.clip)) }) { Text("MP3") }
+                    TextButton({ onChoice(OfflineAudio.VIDEO.copy(clip = choice.clip)) }) { Text("MP4") }
+                }
+                Text(choice.quality, color = Neon.Cyan)
+                ClipControls(choice, emptyList(), onChoice, local = true, durationMs = it.durationMs)
             }
         }
         TextButton(onFolder) {
@@ -37,7 +42,7 @@ internal fun OfflineAudioScreen(input: LocalAudioInput?, loading: Boolean, error
             Text(stringResource(if (customFolder) R.string.custom_folder else R.string.default_folder))
         }
         if (customFolder) TextButton(onDefaultFolder) { Text(stringResource(R.string.default_folder)) }
-        GradientButton(stringResource(R.string.offline_convert), onStart,
+        GradientButton(stringResource(if (choice.clip != null || choice.kind == Kind.VIDEO) R.string.clip_action else R.string.offline_convert), onStart,
             Modifier.fillMaxWidth().testTag("offline_start"), enabled = input != null && !loading,
             icon = Glyph.AUDIO)
     }

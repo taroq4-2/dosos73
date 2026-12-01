@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 ABIS = ('armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64')
-YTDLP_SHA256 = 'b7af77f686e95f7845ce8d09d21957718febb8b48b30555adb9dd2292ad7bf14'
+YTDLP_SHA256 = 'e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256'
 
 
 def require(condition, message):
@@ -292,8 +292,8 @@ def main():
             'ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e',
             properties(hash_scope='Source archive hash is on the distribution reference, not a compiled LAME binary hash.',
                        correspondence='CONFIG_LIBMP3LAME enabled and LAME identity present in every checked libavcodec ELF; statically linked into FFmpeg.'))
-    components.append({'type': 'library', 'bom-ref': 'yt-dlp:2026.10.21',
-        'name': 'yt-dlp application-pinned zipapp', 'version': '2026.10.21',
+    components.append({'type': 'library', 'bom-ref': 'yt-dlp:2026.11.23',
+        'name': 'yt-dlp application-pinned zipapp', 'version': '2026.11.23',
         'hashes': [{'alg': 'SHA-256', 'content': YTDLP_SHA256}],
         'properties': properties(artifact_file=ytdlp_paths[0], hash_scope='Actual deployed raw-resource zipapp bytes.',
             license_evidence='Original Unlicense plus bundled ISC/MIT notices; see docs/licenses/yt-dlp-2026.10.21.txt.')})

@@ -27,7 +27,7 @@ class SignedRedirectResumeTest {
                 .addInterceptor { chain ->
                     val original = chain.request().url
                     val target = server.url(original.encodedPath).newBuilder().encodedQuery(original.encodedQuery).build()
-                    chain.proceed(chain.request().newBuilder().url(target).build())
+                    chain.proceed(chain.request().newBuilder().url(target).build()).newBuilder().request(chain.request()).build()
                 }.build()
             val file = File.createTempFile("signed-resume", ".bin")
             try { block(server, DirectDownloader(client), file) }
@@ -49,9 +49,9 @@ class SignedRedirectResumeTest {
 
     @Test
     fun resumesWhenOnlyTheSignedQueryOfTheRedirectChanged() = fixture { server, engine, file ->
-        val offset = interrupted(server, engine, file, "https://cdn.example.com/asset/42?sig=first&se=1")
+        val offset = interrupted(server, engine, file, "https://release-assets.githubusercontent.com/github-production-release-asset/123/12345678-1234-1234-1234-123456789abc?sig=first&se=1")
         server.enqueue(MockResponse().setResponseCode(302)
-            .setHeader("Location", "https://cdn.example.com/asset/42?sig=second&se=2"))
+            .setHeader("Location", "https://release-assets.githubusercontent.com/github-production-release-asset/123/12345678-1234-1234-1234-123456789abc?sig=second&se=2"))
         server.enqueue(MockResponse().setResponseCode(206).setHeader("ETag", "\"v1\"")
             .setHeader("Content-Range", "bytes $offset-${size - 1}/$size").setBody(body.substring(offset.toInt())))
         engine.download("https://example.com/releases/download/v1/a.zip", file) { _, _, _ -> }
@@ -64,11 +64,11 @@ class SignedRedirectResumeTest {
     }
 
     @Test
-    fun aDifferentObjectPathIsStillADifferentFile() = fixture { server, engine, file ->
+    fun samePathAndEtagCannotOverrideAnUnknownQueryChange() = fixture { server, engine, file ->
         val offset = interrupted(server, engine, file, "https://cdn.example.com/asset/42?sig=a")
         val before = file.readText().take(offset.toInt())
         // Same ETag text and length, but another object: must never be appended.
-        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://cdn.example.com/asset/99?sig=b"))
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://cdn.example.com/asset/42?sig=b"))
         server.enqueue(MockResponse().setResponseCode(206).setHeader("ETag", "\"v1\"")
             .setHeader("Content-Range", "bytes $offset-${size - 1}/$size").setBody("X".repeat(size - offset.toInt())))
         assertTrue(runCatching { engine.download("https://example.com/releases/download/v1/a.zip", file) { _, _, _ -> } }.isFailure)

@@ -1,1 +1,4 @@
-<resources><color name="brand_navy">#0B1929</color></resources>
+<resources>
+    <color name="brand_canvas">#14181F</color>
+    <color name="brand_launcher">#2456C7</color>
+</resources>

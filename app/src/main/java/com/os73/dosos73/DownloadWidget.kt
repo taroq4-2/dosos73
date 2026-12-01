@@ -1,6 +1,7 @@
 package com.os73.dosos73
 
 import android.appwidget.AppWidgetManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
@@ -15,12 +16,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -97,6 +98,8 @@ class DownloadWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onDisabled(context: Context) { WidgetUpdater.stop() }
+
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
         WidgetUpdater.render(context, WidgetUpdater.snapshot(context), intArrayOf(id))
     }
@@ -104,18 +107,21 @@ class DownloadWidgetProvider : AppWidgetProvider() {
 
 internal object WidgetUpdater {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    @Volatile private var started = false
+    private val requests = MutableStateFlow(0L)
+    @Volatile private var observer: kotlinx.coroutines.Job? = null
+
+    @Synchronized fun stop() { observer?.cancel(); observer = null }
 
     /** Called once per process from [DososApp]. Observes; never wakes the device on its own. */
-    fun start(app: Context) {
-        if (started) return
-        started = true
-        scope.launch {
+    @Synchronized fun start(app: Context) {
+        if (observer?.isActive == true) return
+        val ids = AppWidgetManager.getInstance(app)?.getAppWidgetIds(ComponentName(app, DownloadWidgetProvider::class.java))
+        if (ids == null || ids.isEmpty()) return
+        observer = scope.launch {
             combine(DownloadBoard.observe { TransferFiles.checkpoint(app, it) }, Transfers.state,
-                requests.onStart { emit(Unit) }) { items, last, _ ->
-                WidgetModel.from(items, last, SurfacePrivacy.widgetNames(app))
-            }.distinctUntilChanged().conflate().collect { model ->
+                requests) { items, last, revision ->
+                WidgetModel.from(items, last, SurfacePrivacy.widgetNames(app)) to revision
+            }.distinctUntilChanged().conflate().collect { (model, _) ->
                 render(app, model)
                 // Coalesce progress: at most one redraw every 1.5 s while a transfer runs.
                 if (model.state == WidgetState.ACTIVE) delay(1_500)
@@ -134,8 +140,17 @@ internal object WidgetUpdater {
     }
 
     fun requestUpdate(context: Context) {
-        if (!started) start(context.applicationContext)
-        requests.tryEmit(Unit)
+        if (observer?.isActive != true) { startIfPlaced(context.applicationContext); return }
+        requests.update { it + 1 }
+    }
+
+    fun compactPasteEnabled(context: Context): Boolean =
+        context.getSharedPreferences("download_widget", Context.MODE_PRIVATE).getBoolean("compact_paste", false)
+
+    fun setCompactPasteEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("download_widget", Context.MODE_PRIVATE)
+            .edit().putBoolean("compact_paste", enabled).apply()
+        requestUpdate(context)
     }
 
     fun snapshot(context: Context): WidgetModel = WidgetModel.from(
@@ -155,11 +170,15 @@ internal object WidgetUpdater {
             val views = if (Build.VERSION.SDK_INT >= 31)
                 RemoteViews(mapOf(
                     SizeF(110f, 40f) to compact(localized, model, locale),
-                    SizeF(240f, 100f) to full(localized, model, locale),
+                    SizeF(240f, 132f) to full(localized, model, locale, details = false),
+                    SizeF(250f, 214f) to full(localized, model, locale),
                 ))
             else {
-                val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-                if (width < 240) compact(localized, model, locale) else full(localized, model, locale)
+                val options = manager.getAppWidgetOptions(id)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 132)
+                if (width < 240 || height < 132) compact(localized, model, locale)
+                else full(localized, model, locale, details = width >= 250 && height >= 214)
             }
             runCatching { manager.updateAppWidget(id, views) }
         }
@@ -198,21 +217,28 @@ internal object WidgetUpdater {
     private fun direction(locale: Locale) =
         if (locale.layoutDirection == View.LAYOUT_DIRECTION_RTL) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
 
-    internal fun full(context: Context, model: WidgetModel, locale: Locale): RemoteViews =
+    private fun quickPasteIntent(context: Context, request: Int): PendingIntent =
+        PendingIntent.getActivity(context, request, QuickLaunch.intent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    internal fun full(context: Context, model: WidgetModel, locale: Locale, details: Boolean = true): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_download).apply {
             setInt(R.id.widget_root, "setLayoutDirection", direction(locale))
             setTextViewText(R.id.widget_status, statusText(context, model))
             // Layout text would resolve in the launcher's language; use the app's language instead.
-            setTextViewText(R.id.widget_new, context.getString(R.string.new_download))
+            val quick = QuickLaunch.enabled(context)
+            setTextViewText(R.id.widget_new, context.getString(if (quick) R.string.home_paste_link else R.string.new_download))
             setTextViewText(R.id.widget_list, context.getString(R.string.widget_view_downloads))
             setOnClickPendingIntent(R.id.widget_root, AppEntry.pendingIntent(context, AppEntry.PAGE_DOWNLOADS, 80))
-            setOnClickPendingIntent(R.id.widget_new, AppEntry.pendingIntent(context, AppEntry.PAGE_HOME, 81))
+            val newDownload = if (quick) quickPasteIntent(context, 81)
+            else AppEntry.pendingIntent(context, AppEntry.PAGE_HOME, 81)
+            setOnClickPendingIntent(R.id.widget_new, newDownload)
             setOnClickPendingIntent(R.id.widget_list, AppEntry.pendingIntent(context, AppEntry.PAGE_DOWNLOADS, 82))
             val hasFile = model.state != WidgetState.IDLE
-            setViewVisibility(R.id.widget_file_row, if (hasFile) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_file_row, if (hasFile && details) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.widget_empty, if (hasFile) View.GONE else View.VISIBLE)
             if (!hasFile) {
-                setTextViewText(R.id.widget_empty, context.getString(R.string.widget_idle_hint))
+                setTextViewText(R.id.widget_empty, context.getString(if (quick) R.string.widget_quick_hint else R.string.widget_idle_hint))
                 setViewVisibility(R.id.widget_progress_row, View.GONE)
                 setViewVisibility(R.id.widget_meta_row, View.GONE)
                 return@apply
@@ -224,6 +250,7 @@ internal object WidgetUpdater {
             if (showProgress) {
                 setProgressBar(R.id.widget_progress, 100, model.percent ?: 0,
                     model.percent == null && model.state == WidgetState.ACTIVE)
+                setViewVisibility(R.id.widget_percent, if (model.percent == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_percent, model.percent?.let { percentLabel(it / 100f, locale) } ?: "")
             }
             val sizes = when {
@@ -236,7 +263,7 @@ internal object WidgetUpdater {
                 WidgetState.FAILED -> model.error?.let(context::getString)
                 else -> model.bytesPerSecond?.let { context.getString(R.string.speed_value, bytesLabel(it, locale)) }
             }
-            setViewVisibility(R.id.widget_meta_row, if (sizes != null || detail != null) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_meta_row, if (details && (sizes != null || detail != null)) View.VISIBLE else View.GONE)
             val bidi = androidx.core.text.BidiFormatter.getInstance(locale)
             setTextViewText(R.id.widget_sizes, sizes?.let { bidi.unicodeWrap(it) } ?: "")
             setTextViewText(R.id.widget_speed, detail?.let { bidi.unicodeWrap(it) } ?: "")
@@ -245,9 +272,14 @@ internal object WidgetUpdater {
     internal fun compact(context: Context, model: WidgetModel, locale: Locale): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_download_small).apply {
             setInt(R.id.widget_root, "setLayoutDirection", direction(locale))
-            setOnClickPendingIntent(R.id.widget_root, AppEntry.pendingIntent(context, AppEntry.PAGE_DOWNLOADS, 83))
+            val tracking = model.state in setOf(WidgetState.ACTIVE, WidgetState.PAUSED, WidgetState.QUEUED)
+            val paste = !tracking && compactPasteEnabled(context) && QuickLaunch.enabled(context)
+            setOnClickPendingIntent(R.id.widget_root, if (paste) quickPasteIntent(context, 84)
+                else AppEntry.pendingIntent(context, AppEntry.PAGE_DOWNLOADS, 83))
             val percent = model.percent?.takeIf { model.state in setOf(WidgetState.ACTIVE, WidgetState.PAUSED) }
-            setTextViewText(R.id.widget_status, statusText(context, model))
+            setTextViewText(R.id.widget_status, if (paste) context.getString(R.string.home_paste_link)
+                else statusText(context, model))
+            setViewVisibility(R.id.widget_percent, if (percent == null) View.GONE else View.VISIBLE)
             setTextViewText(R.id.widget_percent, percent?.let { percentLabel(it / 100f, locale) } ?: "")
             setViewVisibility(R.id.widget_progress, if (model.state in setOf(WidgetState.ACTIVE, WidgetState.PAUSED)) View.VISIBLE else View.GONE)
             setProgressBar(R.id.widget_progress, 100, percent ?: 0, percent == null && model.state == WidgetState.ACTIVE)

@@ -87,6 +87,11 @@ class OutputStore(
                 is FileTypes.Verdict.Mismatch -> throw PipelineException(Stage.VERIFY, FailureCode.FILE_TYPE_MISMATCH)
                 else -> Unit
             }
+            if (extension.equals("apk", ignoreCase = true)) {
+                @Suppress("DEPRECATION")
+                val info = runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+                if (info?.packageName.isNullOrBlank()) throw PipelineException(Stage.VERIFY, FailureCode.FILE_TYPE_MISMATCH)
+            }
         }
         if (kind != Kind.FILE)
             MediaMetadataRetriever().use { retriever ->
@@ -127,10 +132,15 @@ class OutputStore(
         withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
             val expected = file.inputStream().use(StreamIntegrity::fingerprint)
-            val mime =
+            val detectedMime =
                 FileTypes.publishMime(task.choice.extension)
                     ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(task.choice.extension)
                     ?: "application/octet-stream"
+            // Android 11's MediaStore restricts subtitle MIME types to Music and Movies.
+            // Use a generic MIME there so the verified .srt can stay beside the video.
+            val mime = if (task.tree == null && android.os.Build.VERSION.SDK_INT == 30 &&
+                task.choice.extension.equals("srt", ignoreCase = true)
+            ) "application/octet-stream" else detectedMime
             val name = Safety.filename(task.analysis.title, task.choice.extension)
             if (task.tree == null)
                 StoragePolicy.requireAvailable(

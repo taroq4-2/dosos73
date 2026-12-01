@@ -1,7 +1,6 @@
 package com.os73.dosos73
 
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -106,12 +105,14 @@ internal object DeferredTransferScheduler {
             // context carries the system locale, not the in-app choice).
             DownloadNotifications.createChannels(context)
             val text = DososLocale.wrap(context)
-            val open = PendingIntent.getActivity(context, JOB_ID,
-                Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val open = AppEntry.pendingIntent(context, AppEntry.PAGE_DOWNLOADS, JOB_ID)
             val notification = NotificationCompat.Builder(context, DownloadNotifications.CHANNEL_PROGRESS)
                 .setSmallIcon(R.drawable.ic_download)
                 .setContentTitle(text.getString(R.string.start_queue))
                 .setContentText(candidate.analysis.title)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(DownloadNotifications.publicVersion(text, DownloadNotifications.CHANNEL_PROGRESS,
+                    text.getString(R.string.start_queue)))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
@@ -119,9 +120,20 @@ internal object DeferredTransferScheduler {
                 // dataSync budget. The visible UI owns starting/resuming the service.
                 .addAction(0, text.getString(R.string.resume), open)
                 .build()
-            // A denied notification permission must neither fail nor consume the queued task.
-            try { manager.notify(NOTIFICATION_ID, notification) } catch (_: SecurityException) { }
-            check(prefs(context).edit().putBoolean("armed", false).putString("deliveredTaskId", candidate.id).commit())
+            // If Android blocks the reminder, end this one-shot job without recording delivery.
+            // The queue remains authoritative and the Downloads page displays readiness directly.
+            val delivered = manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(DownloadNotifications.CHANNEL_PROGRESS)?.importance !=
+                    NotificationManager.IMPORTANCE_NONE &&
+                try {
+                    manager.notify(NOTIFICATION_ID, notification)
+                    true
+                } catch (_: SecurityException) {
+                    false
+                }
+            check(prefs(context).edit().putBoolean("armed", false).apply {
+                if (delivered) putString("deliveredTaskId", candidate.id) else remove("deliveredTaskId")
+            }.commit())
             false
         }
     }

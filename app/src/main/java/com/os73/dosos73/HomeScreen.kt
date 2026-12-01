@@ -1,10 +1,12 @@
 package com.os73.dosos73
 
-import androidx.compose.foundation.Canvas
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,22 +15,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -40,7 +42,6 @@ internal fun HomeScreen(
     onAnalyze: () -> Unit,
     onCancelAnalysis: () -> Unit,
     onPaste: () -> Unit,
-    onSettings: () -> Unit,
     onFiles: () -> Unit,
     onAudio: () -> Unit,
     onFolder: () -> Unit,
@@ -55,149 +56,299 @@ internal fun HomeScreen(
     onDownloads: () -> Unit = {},
     onSupported: () -> Unit = {},
     onTools: () -> Unit = onOffline,
+    currentTransfer: TransferState? = null,
+    latestFile: SavedFile? = null,
+    onToggleTransfer: (() -> Unit)? = null,
+    onOpenLatestFile: ((SavedFile) -> Unit)? = null,
+    pinnedPreset: @Composable () -> Unit = {},
+) {
+    val config = LocalConfiguration.current
+    val compactHeight = config.screenHeightDp < 440
+    val wide = config.screenWidthDp >= 600 && config.fontScale < 1.6f
+    val hasAnalysis = screen.analysis != null
+    val showLinkAction = !hasAnalysis && !screen.busy && screen.candidates.isEmpty()
+    val canAnalyze = showLinkAction && startEnabled && screen.url.isNotBlank()
+    val linkField: @Composable (Modifier) -> Unit = { modifier ->
+        HomeLinkField(screen, onEdit, onAnalyze, canAnalyze, modifier)
+    }
+    val linkAction: @Composable (Modifier) -> Unit = { modifier ->
+        if (screen.url.isBlank())
+            GradientButton(stringResource(R.string.home_paste_analyze), onPaste,
+                modifier.testTag("paste"), startEnabled, Glyph.CLIPBOARD)
+        else
+            GradientButton(stringResource(R.string.analyze_link), onAnalyze,
+                modifier.testTag("analyze"), canAnalyze, Glyph.SEARCH)
+    }
+
+    Page {
+        if (compactHeight && wide) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                HomeTitle(Modifier.weight(1f))
+                Brand(compact = true)
+            }
+        } else {
+            if (!compactHeight) Brand(compact = true)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HomeTitle()
+                if (!compactHeight) {
+                    Text(
+                        stringResource(R.string.new_download_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Neon.Secondary,
+                    )
+                }
+            }
+        }
+        SurfaceCard(padding = if (compactHeight) 12.dp else 16.dp) {
+            if (compactHeight && wide && showLinkAction) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    linkField(Modifier.weight(1f))
+                    linkAction(Modifier)
+                }
+            } else {
+                linkField(Modifier.fillMaxWidth())
+                if (compactHeight && showLinkAction) linkAction(Modifier.fillMaxWidth())
+            }
+
+            if (!hasAnalysis && !screen.busy) MediaPreference(preferred, onVideo, onAudio)
+            if (screen.busy) {
+                ProgressTrack(null)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    screen.stage.label()?.let {
+                        Text(stringResource(it), Modifier.weight(1f).testTag("analysis_stage")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall, color = Neon.Secondary)
+                    } ?: Spacer(Modifier.weight(1f))
+                    TextButton(onCancelAnalysis, Modifier.heightIn(min = 48.dp).testTag("cancel_analysis")) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            } else if (!hasAnalysis && screen.stage == AnalysisStage.CANCELED) {
+                Text(stringResource(R.string.analysis_canceled), style = MaterialTheme.typography.bodySmall,
+                    color = Neon.Secondary)
+            }
+            if (!compactHeight && showLinkAction) linkAction(Modifier.fillMaxWidth())
+
+            screen.error?.let {
+                Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("analysis_error"),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                screen.retryAfter?.let { seconds ->
+                    val count = seconds.coerceAtMost(86_400).toInt()
+                    Text(pluralStringResource(R.plurals.retry_after, count, count),
+                        style = MaterialTheme.typography.bodySmall, color = Neon.Secondary)
+                }
+            }
+        }
+        pinnedPreset()
+        if (screen.candidates.isNotEmpty() && !screen.busy) CandidateList(screen.candidates, onCandidate)
+        if (hasAnalysis && screen.analysis?.direct == true) FileFacts(screen)
+        AnalysisOptions(screen, customFolder, onSelect, onFolder, onDefaultFolder, onPreset)
+        if (hasAnalysis) {
+            screen.selected?.let { ReviewSummary(it, screen.analysis?.sizeBytes, customFolder) }
+            GradientButton(stringResource(R.string.start_short), onStart,
+                Modifier.fillMaxWidth().testTag("download"), !screen.busy && startEnabled && screen.selected != null,
+                Glyph.DOWNLOAD)
+        }
+
+        GroupTitle(stringResource(R.string.home_workspace))
+        val current = currentTransfer?.takeIf { it.active }
+        val locale = config.locales[0]
+        val transferStatus = current?.let { state ->
+            listOfNotNull(
+                stringResource(phaseText(state.phase)),
+                state.percent?.let { percentLabel(it, locale) },
+                state.title.takeIf { it.isNotBlank() }?.let(::breakableName),
+            ).joinToString(" · ")
+        }
+        val canToggle = current?.phase == Phase.DOWNLOADING || current?.phase == Phase.PAUSED
+        val transferAction: (@Composable () -> Unit)? = if (canToggle && onToggleTransfer != null) {
+            {
+                val resumable = current?.phase == Phase.PAUSED
+                IconAction(if (resumable) Glyph.PLAY else Glyph.PAUSE,
+                    stringResource(if (resumable) R.string.resume else R.string.pause),
+                    onToggleTransfer, Modifier.testTag("home_transfer_toggle"), color = Neon.Cyan)
+            }
+        } else null
+        val latestFileAction: (@Composable () -> Unit)? = if (latestFile != null && onOpenLatestFile != null) {
+            {
+                IconAction(
+                    Glyph.FILE,
+                    stringResource(R.string.open),
+                    { onOpenLatestFile(latestFile) },
+                    Modifier.testTag("home_open_latest"),
+                    color = Neon.Cyan,
+                )
+            }
+        } else null
+        BoxWithConstraints {
+            val primary = listOf(
+                WorkspaceLink(Glyph.DOWNLOAD, R.string.downloads, transferStatus ?: stringResource(R.string.home_queue_hint),
+                    "shortcut_downloads", onDownloads, transferAction),
+                WorkspaceLink(Glyph.FOLDER, R.string.nav_library,
+                    latestFile?.name?.let(::breakableName) ?: stringResource(R.string.home_library_hint),
+                    "shortcut_files", onFiles, latestFileAction),
+            )
+            val secondary = listOf(
+                WorkspaceLink(Glyph.LAYERS, R.string.row_tools, stringResource(R.string.row_tools_hint), "tools", onTools),
+                WorkspaceLink(Glyph.LINK, R.string.row_supported, stringResource(R.string.row_supported_hint),
+                    "supported", onSupported),
+            )
+            if (maxWidth >= 560.dp && config.fontScale < 1.6f) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WorkspaceGroup(Modifier.weight(1f), primary)
+                    WorkspaceGroup(Modifier.weight(1f), secondary)
+                }
+            } else {
+                WorkspaceGroup(Modifier.fillMaxWidth(), primary + secondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTitle(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.new_download),
+        modifier = modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun HomeLinkField(
+    screen: ScreenState,
+    onEdit: (String) -> Unit,
+    onAnalyze: () -> Unit,
+    canAnalyze: Boolean,
+    modifier: Modifier,
 ) {
     val palette = LocalPalette.current
-    val hasAnalysis = screen.analysis != null
-    val canAnalyze = screen.url.isNotBlank() && !screen.busy
     val urlLabel = stringResource(R.string.url)
-    Box(Modifier.fillMaxSize()) {
-        HeaderWave(Modifier.fillMaxWidth().height(190.dp))
-        Page {
-            HomeHeader(onSettings)
-            // ---- New download -------------------------------------------------------------
-            SurfaceCard(padding = 18.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconTile(Glyph.DOWNLOAD, palette.accent, 40.dp)
-                    Text(stringResource(R.string.new_download), style = MaterialTheme.typography.headlineSmall)
+    OutlinedTextField(
+        value = screen.url,
+        onValueChange = onEdit,
+        modifier = modifier.testTag("url").semantics { contentDescription = urlLabel },
+        enabled = !screen.busy,
+        placeholder = { Text(stringResource(R.string.url_placeholder), color = palette.muted) },
+        leadingIcon = { Symbol(Glyph.LINK, modifier = Modifier.size(22.dp), color = palette.muted) },
+        trailingIcon = {
+            if (screen.url.isNotEmpty() && !screen.busy)
+                IconAction(Glyph.CLOSE, stringResource(R.string.clear), { onEdit("") })
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { if (canAnalyze) onAnalyze() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = palette.accent,
+            unfocusedBorderColor = palette.muted,
+            focusedContainerColor = palette.surface,
+            unfocusedContainerColor = palette.surface,
+        ),
+    )
+}
+
+@Composable
+private fun ReviewSummary(choice: Choice, sourceBytes: Long?, customFolder: Boolean) {
+    val locale = LocalConfiguration.current.locales[0]
+    val quality = if (choice.quality == "Original") stringResource(R.string.original) else choice.quality
+    val actualBytes = when {
+        choice.clip != null -> null
+        choice.kind == Kind.FILE -> choice.estimatedBytes ?: sourceBytes
+        else -> choice.estimatedBytes
+    }
+    val size = actualBytes?.let { bytesLabel(it, locale) } ?: stringResource(R.string.unknown_size)
+    val folder = LocalReviewFolder.current?.let(FilingRules::display)?.takeIf { it.isNotBlank() }
+        ?: stringResource(if (customFolder) R.string.custom_folder else R.string.default_folder)
+    Column(Modifier.testTag("home_review_summary"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            listOf(choice.extension.uppercase(), quality, stringResource(R.string.file_size_value, size)).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Neon.Text,
+        )
+        Text(
+            stringResource(R.string.rule_target, folder),
+            style = MaterialTheme.typography.bodySmall,
+            color = Neon.Secondary,
+        )
+    }
+}
+
+@Composable
+private fun MediaPreference(preferred: Kind, onVideo: () -> Unit, onAudio: () -> Unit) {
+    val palette = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.home_media_preference), style = MaterialTheme.typography.labelMedium,
+            color = palette.secondary)
+        Row(Modifier.fillMaxWidth().selectableGroup().clip(RoundedCornerShape(12.dp))
+            .background(palette.background).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (kind in listOf(Kind.VIDEO, Kind.AUDIO)) {
+                val selected = preferred == kind
+                val video = kind == Kind.VIDEO
+                val color = if (selected) palette.accent else palette.secondary
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(9.dp))
+                    .then(if (selected) Modifier.background(palette.accentSoft) else Modifier)
+                    .selectable(selected, role = Role.RadioButton, onClick = if (video) onVideo else onAudio)
+                    .testTag(if (video) "shortcut_video" else "shortcut_audio").padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Symbol(if (video) Glyph.VIDEO else Glyph.AUDIO, modifier = Modifier.size(18.dp), color = color)
+                    Spacer(Modifier.width(7.dp))
+                    Text(stringResource(if (video) R.string.video else R.string.audio),
+                        color = color, style = MaterialTheme.typography.titleSmall)
                 }
-                Text(stringResource(R.string.new_download_hint), style = MaterialTheme.typography.bodyMedium,
-                    color = palette.secondary)
-                OutlinedTextField(
-                    value = screen.url,
-                    onValueChange = onEdit,
-                    modifier = Modifier.fillMaxWidth().testTag("url").semantics { contentDescription = urlLabel },
-                    enabled = !screen.busy,
-                    placeholder = { Text(stringResource(R.string.url_placeholder), color = palette.muted) },
-                    leadingIcon = { Symbol(Glyph.LINK, modifier = Modifier.size(22.dp), color = palette.muted) },
-                    trailingIcon = {
-                        if (screen.url.isNotEmpty() && !screen.busy)
-                            IconAction(Glyph.CLOSE, stringResource(R.string.clear), { onEdit("") })
-                        else
-                            FilledTonalButton(onPaste, Modifier.padding(end = 6.dp).heightIn(min = 48.dp).testTag("paste"),
-                                enabled = !screen.busy, shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.raised,
-                                    contentColor = palette.text)) {
-                                Symbol(Glyph.CLIPBOARD, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.paste))
-                            }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (canAnalyze) onAnalyze() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.accent, unfocusedBorderColor = palette.line,
-                        focusedContainerColor = palette.background, unfocusedContainerColor = palette.background,
-                    ),
-                )
-                if (screen.busy) {
-                    ProgressTrack(null)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        screen.stage.label()?.let {
-                            Text(stringResource(it), Modifier.weight(1f).testTag("analysis_stage")
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                                style = MaterialTheme.typography.bodySmall, color = palette.secondary)
-                        } ?: Spacer(Modifier.weight(1f))
-                        TextButton(onCancelAnalysis, Modifier.heightIn(min = 48.dp).testTag("cancel_analysis")) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                    }
-                } else if (!hasAnalysis) {
-                    if (screen.stage == AnalysisStage.CANCELED)
-                        Text(stringResource(R.string.analysis_canceled), style = MaterialTheme.typography.bodySmall,
-                            color = palette.secondary)
-                    GradientButton(stringResource(R.string.analyze_link), onAnalyze,
-                        Modifier.fillMaxWidth().testTag("analyze"), canAnalyze && startEnabled, Glyph.DOWNLOAD)
-                }
-                screen.error?.let {
-                    Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("analysis_error"),
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    screen.retryAfter?.let { seconds ->
-                        val count = seconds.coerceAtMost(86_400).toInt()
-                        Text(pluralStringResource(R.plurals.retry_after, count, count),
+            }
+        }
+    }
+}
+
+private data class WorkspaceLink(
+    val icon: Glyph,
+    @StringRes val title: Int,
+    val subtitle: String,
+    val tag: String,
+    val onClick: () -> Unit,
+    val trailing: (@Composable () -> Unit)? = null,
+)
+
+@Composable
+private fun WorkspaceGroup(modifier: Modifier, links: List<WorkspaceLink>) {
+    val palette = LocalPalette.current
+    Surface(
+        modifier = modifier,
+        shape = CardShape,
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.line),
+    ) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            links.forEachIndexed { index, link ->
+                if (index > 0) HorizontalDivider(Modifier.padding(start = 48.dp, end = 8.dp), color = palette.line)
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button, onClick = link.onClick).testTag(link.tag)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Symbol(link.icon, modifier = Modifier.size(22.dp), color = palette.secondary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(link.title), style = MaterialTheme.typography.titleSmall, color = palette.text)
+                        Text(link.subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall, color = palette.secondary)
                     }
+                    if (link.trailing != null) link.trailing()
+                    else Symbol(Glyph.CHEVRON, modifier = Modifier.size(16.dp), color = palette.muted)
                 }
             }
-            // ---- Result ------------------------------------------------------------------
-            if (screen.candidates.isNotEmpty() && !screen.busy) CandidateList(screen.candidates, onCandidate)
-            if (hasAnalysis && screen.analysis?.direct == true) FileFacts(screen)
-            AnalysisOptions(screen, customFolder, onSelect, onFolder, onDefaultFolder, onPreset)
-            if (hasAnalysis) {
-                GradientButton(stringResource(R.string.start_short), onStart,
-                    Modifier.fillMaxWidth().testTag("download"), !screen.busy && startEnabled, Glyph.DOWNLOAD)
-            }
-            // ---- Shortcuts ---------------------------------------------------------------
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShortcutTile(Glyph.VIDEO, stringResource(R.string.video), palette.document, onVideo,
-                    Modifier.weight(1f).testTag("shortcut_video"), selected = preferred == Kind.VIDEO,
-                    description = stringResource(R.string.shortcut_video_hint))
-                ShortcutTile(Glyph.AUDIO, stringResource(R.string.audio), palette.audio, onAudio,
-                    Modifier.weight(1f).testTag("shortcut_audio"), selected = preferred == Kind.AUDIO,
-                    description = stringResource(R.string.shortcut_audio_hint))
-                ShortcutTile(Glyph.FILE, stringResource(R.string.shortcut_files), palette.video, onFiles,
-                    Modifier.weight(1f).testTag("shortcut_files"))
-                ShortcutTile(Glyph.DOWNLOAD, stringResource(R.string.downloads), palette.accent, onDownloads,
-                    Modifier.weight(1f).testTag("shortcut_downloads"))
-            }
-            // ---- Navigation rows -----------------------------------------------------------
-            SurfaceCard(padding = 8.dp) {
-                ListRow(Glyph.SETTINGS, stringResource(R.string.row_quick_settings),
-                    stringResource(R.string.row_quick_settings_hint), onSettings, Modifier.testTag("settings"))
-                HorizontalDivider(color = palette.line.copy(alpha = 0.5f))
-                ListRow(Glyph.LINK, stringResource(R.string.row_supported), stringResource(R.string.row_supported_hint),
-                    onSupported, Modifier.testTag("supported"))
-                HorizontalDivider(color = palette.line.copy(alpha = 0.5f))
-                ListRow(Glyph.LAYERS, stringResource(R.string.row_tools), stringResource(R.string.row_tools_hint),
-                    onTools, Modifier.testTag("tools"))
-            }
         }
-    }
-}
-
-@Composable
-private fun HomeHeader(onSettings: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Brand(compact = true)
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.home_tagline), style = MaterialTheme.typography.bodyMedium,
-            color = Neon.Secondary, textAlign = TextAlign.Center)
-    }
-}
-
-/** Soft decorative wave behind the header (pure drawing, no bitmap). */
-@Composable
-private fun HeaderWave(modifier: Modifier) {
-    val palette = LocalPalette.current
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val fill = Path().apply {
-            moveTo(0f, h * 0.55f)
-            cubicTo(w * 0.3f, h * 0.35f, w * 0.6f, h * 0.95f, w, h * 0.6f)
-            lineTo(w, 0f); lineTo(0f, 0f); close()
-        }
-        drawPath(fill, Brush.verticalGradient(listOf(palette.accent.copy(alpha = if (palette.dark) 0.10f else 0.08f),
-            palette.background.copy(alpha = 0f))))
-        val line = Path().apply {
-            moveTo(0f, h * 0.62f)
-            cubicTo(w * 0.3f, h * 0.42f, w * 0.62f, h * 1.0f, w, h * 0.66f)
-        }
-        drawPath(line, Brush.horizontalGradient(listOf(palette.accent.copy(alpha = 0f), palette.accent.copy(alpha = 0.45f),
-            palette.accent.copy(alpha = 0f))), style = Stroke(2.5f))
     }
 }
 
@@ -234,8 +385,6 @@ private fun FileFacts(screen: ScreenState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CategoryBadge(screen.category ?: FileTypes.category(extension), extension)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(analysis.title, style = MaterialTheme.typography.titleSmall, maxLines = 2,
-                    color = Neon.Text)
                 Text(stringResource(R.string.link_source, host), style = MaterialTheme.typography.labelSmall,
                     color = Neon.Secondary)
             }

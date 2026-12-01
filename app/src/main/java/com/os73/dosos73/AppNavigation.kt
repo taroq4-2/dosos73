@@ -25,7 +25,7 @@ internal fun AppNavigation(page: String, onPage: (String) -> Unit) {
     ) {
         val current = when (page) {
             "home", "downloads", "files" -> page
-            "more", "settings", "privacy", "batch", "about", "contact", "quick", "offline", "supported" -> "more"
+            "more", "settings", "privacy", "batch", "about", "contact", "quick", "offline", "supported", "tools" -> "more"
             else -> page
         }
         listOf(

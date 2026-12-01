@@ -2,7 +2,7 @@
 
 ## Current 1.3.2 packaging
 
-One **58,422,468-byte** signed APK contains all four ABIs and local media engines. APK download size is distinct from installed/extracted runtime size. [Current evidence](RELEASE_1_3_2.md)
+One **58,661,268-byte** signed APK contains all four ABIs and local media engines. APK download size is distinct from installed/extracted runtime size. [Current evidence](RELEASE_1_5_6.md)
 
 Use JDK 17 or 21, Android SDK 36/build-tools 35.0.0 and Python 3. Gradle builds the application; the portable assembler validates the runtime archive SHA-256, every member hash and expected path layout. Consuming it needs no historical APK, 7-Zip or machine-specific path.
 

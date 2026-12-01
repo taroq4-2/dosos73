@@ -20,6 +20,8 @@ data class Choice(
     val estimatedBytes: Long? = null,
     val bitrateKbps: Int? = null,
     val language: String? = null,
+    val clip: ClipRange? = null,
+    val subtitle: String? = null,
 )
 
 data class Analysis(
@@ -28,6 +30,8 @@ data class Analysis(
     val choices: List<Choice>,
     val direct: Boolean,
     val sizeBytes: Long? = null,
+    val subtitles: List<String> = emptyList(),
+    val expectedSha256: String? = null,
 )
 
 enum class TaskPriority {
@@ -45,6 +49,8 @@ data class DownloadTask(
     val userPaused: Boolean = false,
     val notBefore: Long = 0,
     val localSource: Uri? = null,
+    val replacementUrl: String? = null,
+    val collection: String? = null,
 )
 
 enum class Phase {

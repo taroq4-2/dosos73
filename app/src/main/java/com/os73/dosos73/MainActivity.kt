@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
     private fun receive(intent: Intent?) {
         // Notifications and the widget open a page; any other extras are ignored.
         AppEntry.page(intent)?.let { page ->
+            quickPending = false
             openRequest = (openRequest?.first ?: 0) + 1 to page
             return
         }

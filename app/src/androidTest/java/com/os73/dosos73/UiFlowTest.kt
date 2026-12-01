@@ -73,9 +73,11 @@ class UiFlowTest {
         compose
             .onNodeWithContentDescription(compose.activity.getString(R.string.search))
             .performClick()
-        compose.onNodeWithTag("search").performTextInput("no-matching-fixture")
+        compose.onNodeWithTag("search").performTextReplacement("no-matching-fixture")
+        val noResults = compose.activity.getString(R.string.no_search_results)
+        compose.onNodeWithTag("files_list").performScrollToNode(hasText(noResults))
         compose
-            .onNodeWithText(compose.activity.getString(R.string.no_search_results))
+            .onNodeWithText(noResults)
             .assertExists()
         compose
             .onNodeWithContentDescription(compose.activity.getString(R.string.search))
